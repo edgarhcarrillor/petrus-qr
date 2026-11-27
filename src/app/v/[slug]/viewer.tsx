@@ -5,6 +5,7 @@ import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from 
 import { ChevronLeft, ChevronRight, Maximize, Minus, Plus, RefreshCw } from "lucide-react";
 import type { Box } from "@/lib/plan-index";
 import type { SignedPage } from "@/lib/public-qr";
+import { Brand } from "@/components/brand";
 import { PlanSearch } from "./plan-search";
 
 type Focus = { page: number; box: Box; seq: number };
@@ -35,6 +36,10 @@ export function Viewer({
   const [index, setIndex] = useState(0);
   const [focus, setFocus] = useState<Focus | null>(null);
   const [expired, setExpired] = useState(false);
+  // Portada: el logo se ve 2 s y luego se desvanece (si la hoja ya cargó).
+  const [minDone, setMinDone] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const ready = minDone && loaded;
   const [size, setSize] = useState({ w: 0, h: 0 });
   const boxRef = useRef<HTMLDivElement>(null);
   const twRef = useRef<ReactZoomPanPinchRef>(null);
@@ -48,6 +53,16 @@ export function Viewer({
     const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
     ro.observe(el);
     return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const t1 = setTimeout(() => setMinDone(true), 2000);
+    // Por si la imagen ya estaba en caché y onLoad no alcanzó a dispararse.
+    const t2 = setTimeout(() => setLoaded(true), 8000);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
   }, []);
 
   useEffect(() => {
@@ -138,6 +153,7 @@ export function Viewer({
                   height={page.height}
                   alt={`${title} — ${page.name ?? `página ${index + 1}`}`}
                   draggable={false}
+                  onLoad={() => setLoaded(true)}
                   onError={() => setExpired(true)}
                   className="block h-full w-full max-w-none"
                 />
@@ -195,6 +211,18 @@ export function Viewer({
           </>
         )}
       </TransformWrapper>
+
+      <div
+        aria-hidden={ready}
+        className={`pointer-events-none absolute inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-neutral-900 transition-opacity duration-700 ${
+          ready ? "opacity-0" : "opacity-100"
+        }`}
+      >
+        <Brand dark height={64} label={false} priority className="animate-[splash-in_600ms_ease-out]" />
+        <span className={`text-sm text-white/60 transition-opacity ${minDone && !loaded ? "opacity-100" : "opacity-0"}`}>
+          Cargando plano…
+        </span>
+      </div>
 
       {expired && (
         <button

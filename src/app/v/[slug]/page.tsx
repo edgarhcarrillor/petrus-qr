@@ -47,7 +47,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
           <p className="truncate text-xs text-white/60">{version.body}</p>
         )}
       </div>
-      <span className="shrink-0 text-xs text-white/50">Petrus QR</span>
+      <Brand dark height={26} label={false} priority className="shrink-0" />
     </header>
   );
 
@@ -78,9 +78,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
 function Message({ title, text, children }: { title: string; text?: string; children?: React.ReactNode }) {
   return (
     <main className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-      <div className="mb-6 [&_span]:text-white">
-        <Brand />
-      </div>
+      <Brand dark height={56} label={false} priority className="mb-6" />
       <h1 className="text-xl font-semibold">{title}</h1>
       {text && <p className="max-w-sm text-white/70">{text}</p>}
       {children}
