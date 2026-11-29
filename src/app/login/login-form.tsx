@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { PasswordInput } from "@/components/password-input";
 import { signIn } from "./actions";
 
 export function LoginForm() {
@@ -13,7 +14,7 @@ export function LoginForm() {
       </label>
       <label className="field">
         <span>Contraseña</span>
-        <input name="password" type="password" autoComplete="current-password" required />
+        <PasswordInput name="password" autoComplete="current-password" required />
       </label>
       {error && <p className="text-sm text-danger">{error}</p>}
       <button className="btn btn-primary" disabled={pending}>
