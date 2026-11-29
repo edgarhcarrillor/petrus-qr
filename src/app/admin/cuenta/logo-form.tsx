@@ -44,9 +44,8 @@ export function LogoForm({ ownerId, current }: { ownerId: string; current: QrLog
       if (up.error) throw new Error(up.error.message);
       const r = await saveLogo(path, draft.logo.aspect);
       if (!r.ok) throw new Error(r.error);
-      setDraft(null);
       setMsg("Logo guardado. Ya aparece en tus QR.");
-      start(() => router.refresh());
+      start(() => router.push("/admin"));
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar");
     } finally {
@@ -63,9 +62,8 @@ export function LogoForm({ ownerId, current }: { ownerId: string; current: QrLog
       setError(r.error);
       return;
     }
-    setDraft(null);
     setMsg("Logo quitado.");
-    start(() => router.refresh());
+    start(() => router.push("/admin"));
   }
 
   return (

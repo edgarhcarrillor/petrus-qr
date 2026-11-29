@@ -104,6 +104,7 @@ export function renewal(paidUntil: string | null, months: number, today = todayC
 }
 
 export function packageLabel(maxQr: number) {
+  if (maxQr >= 10000) return "Planos ilimitados";
   return maxQr === 1 ? "1 plano" : `Hasta ${maxQr} planos`;
 }
 

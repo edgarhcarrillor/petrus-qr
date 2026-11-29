@@ -5,6 +5,8 @@ export type QrCode = {
   slug: string;
   title: string;
   description: string | null;
+  /** Cliente / instalación (para integradoras que administran planos de varios clientes). */
+  client_label: string | null;
   is_active: boolean;
   show_logo: boolean;
   current_version_id: string | null;

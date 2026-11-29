@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { ImageIcon, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { Brand } from "@/components/brand";
+import { SiteFooter } from "@/components/site-footer";
 import { AccountBanner, AccountNav } from "./account-bar";
 import { signOut } from "./actions";
 
@@ -17,10 +18,6 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
             <Suspense fallback={null}>
               <AccountNav />
             </Suspense>
-            <Link href="/admin/logo" className="btn border-transparent px-2 text-muted" title="Logo de la empresa">
-              <ImageIcon size={16} />
-              <span className="hidden sm:inline">Logo</span>
-            </Link>
             <form action={signOut}>
               <button className="btn border-transparent px-2 text-muted" title="Cerrar sesión">
                 <LogOut size={16} />
@@ -36,6 +33,7 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
         </Suspense>
         {children}
       </main>
+      <SiteFooter />
     </div>
   );
 }

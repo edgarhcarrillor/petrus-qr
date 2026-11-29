@@ -83,12 +83,24 @@ Cuando el dominio esté **Activo** en NIC Chile:
 
 - El límite de planos lo aplica la base de datos (trigger `qr_codes_limit`); la edición en solo lectura, las políticas RLS.
 
+## Venta: cotización → cuenta → pago
+
+1. `/cotizar` (pública): el interesado arma su paquete (planos, funciones, plazo) y deja sus datos.
+   El precio se recalcula en el servidor con `src/lib/pricing.ts` y se guarda en `quote_requests`.
+2. Llega un correo a ventas (si hay `RESEND_API_KEY`) y la solicitud aparece en **/admin/solicitudes**.
+3. «Crear cuenta con estos datos» → la cuenta queda **pendiente de pago** (no puede entrar).
+4. En la ficha de la cuenta, «Pago confirmado: activar» → el periodo parte ese día, se genera la clave
+   temporal y se envía el acceso.
+5. Ya activo, el cliente puede contratar funciones o más planos desde **Mi cuenta**: se cobra la
+   diferencia × los meses que quedan, con el descuento de su plazo, y se activa al confirmar el pago.
+
 ## Modelo de datos
 
 - `qr_codes`: un QR. El `slug` nunca cambia. `current_version_id` apunta al contenido que se muestra hoy.
 - `qr_versions`: historial de contenidos (se puede volver a cualquiera).
 - `qr_scans`: escaneos (fecha, país vía Vercel y user-agent).
-- `accounts` / `account_payments`: cliente, paquete, pagado hasta y pagos.
+- `accounts` / `account_payments`: cliente, paquete, plazo, estado, pagado hasta y pagos.
+- `quote_requests`: cotizaciones y ampliaciones (con los precios del momento).
 
 Todas las tablas tienen `owner_id` y RLS por dueño, así que la base ya está preparada para
 convertirse en un producto con varios clientes. El visor público lee con la *service role*

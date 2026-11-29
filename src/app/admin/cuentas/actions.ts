@@ -1,13 +1,17 @@
 "use server";
 
-import { randomInt } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requireSuperadmin } from "@/lib/account";
-import { addMonths, renewal, todayCL } from "@/lib/billing";
+import { addMonths, fechaCorta, renewal, todayCL } from "@/lib/billing";
+import { appUrl, emailLayout, sendEmail } from "@/lib/email";
+import { termOf } from "@/lib/pricing";
+import { getRequest } from "@/lib/requests";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+/** password null = cuenta creada pendiente de pago (aún sin acceso). */
 export type CredentialsResult =
-  | { ok: true; email: string; password: string; ownerId: string }
+  | { ok: true; email: string; password: string | null; ownerId: string; emailed?: boolean }
   | { ok: false; error: string };
 export type SimpleResult = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -37,40 +41,73 @@ function features(fd: FormData) {
   return {
     feat_search: fd.get("feat_search") === "on",
     feat_logo: fd.get("feat_logo") === "on",
+    feat_feedback: fd.get("feat_feedback") === "on",
     adjust_service: fd.get("adjust_service") === "on",
   };
 }
 
-/** Crea el usuario (correo + clave temporal), su cuenta y el primer pago. */
+function term(fd: FormData) {
+  const t = termOf(Number(fd.get("term_months")));
+  return t ? { term_months: t.months, discount_pct: t.discountPct } : null;
+}
+
+/** Correo con el acceso. Devuelve true si se envió. */
+async function sendAccess(to: string, company: string, password: string, paidUntil: string) {
+  const base = await appUrl();
+  return sendEmail({
+    to,
+    subject: "Tu acceso a Petrus QR",
+    html: emailLayout({
+      title: `Bienvenido a Petrus QR, ${company}`,
+      intro: "Confirmamos tu pago y tu cuenta ya está activa. Estos son tus datos de acceso:",
+      rows: [
+        ["Entrar en", `${base}/login`],
+        ["Correo", to],
+        ["Clave temporal", password],
+        ["Pagado hasta", fechaCorta(paidUntil)],
+      ],
+      button: { href: `${base}/login`, label: "Entrar a Petrus QR" },
+      outro: "Al entrar por primera vez te pediremos cambiar la clave.",
+    }),
+  });
+}
+
+/**
+ * Crea el usuario y su cuenta.
+ *  - «Pendiente de pago» (lo normal al venir de una cotización): el usuario
+ *    existe con una clave aleatoria que nadie conoce; no puede entrar hasta
+ *    que se confirme el pago (activateAccount).
+ *  - «Pago verificado»: queda activa, con clave temporal y primer pago.
+ */
 export async function createAccount(_prev: CredentialsResult | null, fd: FormData): Promise<CredentialsResult> {
   await requireSuperadmin();
   const email = text(fd, "email", 200).toLowerCase();
   const company = text(fd, "company", 120);
   const maxQr = int(fd, "max_qr", 1, 10000);
+  const t = term(fd);
+  const activeNow = fd.get("activate") === "now";
   const start = date(fd, "start") ?? todayCL();
-  const months = int(fd, "months", 1, 120);
   const amountRaw = text(fd, "amount", 20);
   const amount = amountRaw ? int(fd, "amount", 0, 2_000_000_000) : null;
+  const requestId = text(fd, "solicitud", 36);
+  const req = requestId ? await getRequest(requestId) : null;
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: "Correo inválido" };
   if (!company) return { ok: false, error: "Falta el nombre de la empresa" };
   if (!maxQr) return { ok: false, error: "Cantidad de planos inválida" };
-  if (!months) return { ok: false, error: "Meses pagados inválidos" };
+  if (!t) return { ok: false, error: "Plazo inválido" };
   if (amountRaw && amount === null) return { ok: false, error: "Monto inválido" };
+  if (req && req.status !== "pendiente") return { ok: false, error: "Esa solicitud ya fue atendida" };
 
   const db = createAdminClient();
-  const password = tempPassword();
-  const { data: created, error: authErr } = await db.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-  });
+  const password = activeNow ? tempPassword() : randomBytes(24).toString("base64url");
+  const { data: created, error: authErr } = await db.auth.admin.createUser({ email, password, email_confirm: true });
   if (authErr || !created.user) {
     const dup = /already|registered|exists/i.test(authErr?.message ?? "");
     return { ok: false, error: dup ? "Ya existe un usuario con ese correo" : (authErr?.message ?? "No se pudo crear el usuario") };
   }
   const ownerId = created.user.id;
-  const paidUntil = addMonths(start, months);
+  const paidUntil = activeNow ? addMonths(start, t.term_months) : null;
 
   const { error: accErr } = await db.from("accounts").insert({
     owner_id: ownerId,
@@ -78,46 +115,124 @@ export async function createAccount(_prev: CredentialsResult | null, fd: FormDat
     contact_email: email,
     max_qr: maxQr,
     ...features(fd),
+    ...t,
+    status: activeNow ? "activa" : "pendiente",
     paid_until: paidUntil,
     must_change_password: true,
     notes: text(fd, "notes", 2000) || null,
+    // Datos que el interesado dejó en la cotización.
+    contact_name: req?.contact_name ?? null,
+    contact_phone: req?.phone ?? null,
+    billing_type: req?.billing_type ?? "empresa",
+    billing_name: req?.billing_type === "persona" ? req.contact_name : company,
+    billing_rut: req?.billing_rut ?? null,
   });
   if (accErr) {
     await db.auth.admin.deleteUser(ownerId); // no dejar un usuario sin cuenta
     return { ok: false, error: accErr.message };
   }
+  if (activeNow && paidUntil) {
+    await db.from("account_payments").insert({
+      owner_id: ownerId,
+      months: t.term_months,
+      period_from: start,
+      period_to: paidUntil,
+      amount_clp: amount,
+      note: "Alta de la cuenta",
+    });
+  }
+  if (req) {
+    await db
+      .from("quote_requests")
+      .update({ status: activeNow ? "activada" : "cuenta_creada", owner_id: ownerId })
+      .eq("id", req.id);
+  }
+
+  const emailed = activeNow && paidUntil ? await sendAccess(email, company, password, paidUntil) : false;
+  revalidatePath("/admin", "layout");
+  return { ok: true, email, password: activeNow ? password : null, ownerId, emailed };
+}
+
+/**
+ * Pago confirmado de una cuenta pendiente: el periodo parte hoy (o la fecha
+ * indicada) por el plazo contratado, se registra el pago y se envía el acceso.
+ */
+export async function activateAccount(ownerId: string, _prev: CredentialsResult | null, fd: FormData): Promise<CredentialsResult> {
+  await requireSuperadmin();
+  if (!UUID_RE.test(ownerId)) return { ok: false, error: "Cuenta inválida" };
+  const start = date(fd, "start") ?? todayCL();
+  const amountRaw = text(fd, "amount", 20);
+  const amount = amountRaw ? int(fd, "amount", 0, 2_000_000_000) : null;
+  if (amountRaw && amount === null) return { ok: false, error: "Monto inválido" };
+
+  const db = createAdminClient();
+  const { data: acc } = await db
+    .from("accounts")
+    .select("company, contact_email, status, term_months, is_superadmin")
+    .eq("owner_id", ownerId)
+    .maybeSingle();
+  if (!acc || acc.is_superadmin) return { ok: false, error: "Cuenta no encontrada" };
+  if (acc.status !== "pendiente") return { ok: false, error: "La cuenta ya está activa" };
+
+  const paidUntil = addMonths(start, acc.term_months);
+  const password = tempPassword();
+  const { data: user, error: pwErr } = await db.auth.admin.updateUserById(ownerId, { password });
+  if (pwErr || !user.user) return { ok: false, error: pwErr?.message ?? "No se pudo preparar el acceso" };
+
+  const { data: changed, error } = await db
+    .from("accounts")
+    .update({ status: "activa", paid_until: paidUntil, must_change_password: true })
+    .eq("owner_id", ownerId)
+    .eq("status", "pendiente")
+    .select("owner_id");
+  if (error) return { ok: false, error: error.message };
+  if (!changed?.length) return { ok: false, error: "La cuenta ya fue activada" };
+
   await db.from("account_payments").insert({
     owner_id: ownerId,
-    months,
+    months: acc.term_months,
     period_from: start,
     period_to: paidUntil,
     amount_clp: amount,
-    note: "Alta de la cuenta",
+    note: text(fd, "note", 500) || "Alta de la cuenta",
   });
+  await db.from("quote_requests").update({ status: "activada" }).eq("owner_id", ownerId).eq("status", "cuenta_creada");
 
-  revalidatePath("/admin/cuentas");
-  return { ok: true, email, password, ownerId };
+  const email = user.user.email ?? acc.contact_email ?? "";
+  const emailed = email ? await sendAccess(email, acc.company, password, paidUntil) : false;
+  revalidatePath("/admin", "layout");
+  return { ok: true, email, password, ownerId, emailed };
 }
 
-/** Datos del paquete, funciones y (corrección manual) fecha de vencimiento. */
+/** Datos del paquete, plazo, funciones y (corrección manual) fecha de vencimiento. */
 export async function updateAccount(ownerId: string, _prev: SimpleResult | null, fd: FormData): Promise<SimpleResult> {
   await requireSuperadmin();
   if (!UUID_RE.test(ownerId)) return { ok: false, error: "Cuenta inválida" };
   const company = text(fd, "company", 120);
   const maxQr = int(fd, "max_qr", 1, 10000);
+  const t = term(fd);
+  const paidUntilRaw = text(fd, "paid_until", 10);
   const paidUntil = date(fd, "paid_until");
   if (!company) return { ok: false, error: "Falta el nombre de la empresa" };
   if (!maxQr) return { ok: false, error: "Cantidad de planos inválida" };
-  if (!paidUntil) return { ok: false, error: "Fecha de vencimiento inválida" };
+  if (!t) return { ok: false, error: "Plazo inválido" };
+  if (paidUntilRaw && !paidUntil) return { ok: false, error: "Fecha de vencimiento inválida" };
 
-  const { error } = await createAdminClient()
+  const db = createAdminClient();
+  const { data: acc } = await db.from("accounts").select("status").eq("owner_id", ownerId).maybeSingle();
+  if (!acc) return { ok: false, error: "Cuenta no encontrada" };
+  const active = acc.status === "activa";
+  if (active && !paidUntil) return { ok: false, error: "Indica hasta cuándo está pagada" };
+
+  const { error } = await db
     .from("accounts")
     .update({
       company,
       contact_email: text(fd, "contact_email", 200) || null,
       max_qr: maxQr,
       ...features(fd),
-      paid_until: paidUntil,
+      ...t,
+      ...(active ? { paid_until: paidUntil } : {}),
       notes: text(fd, "notes", 2000) || null,
     })
     .eq("owner_id", ownerId)
@@ -129,8 +244,8 @@ export async function updateAccount(ownerId: string, _prev: SimpleResult | null,
 }
 
 /**
- * Registra un pago. El periodo nuevo parte donde terminó el anterior: si la
- * cuenta llevaba 3 meses caída, esos 3 meses quedan dentro de lo pagado.
+ * Registra un pago (renovación). El periodo nuevo parte donde terminó el
+ * anterior: si la cuenta llevaba 3 meses caída, esos 3 meses quedan dentro de lo pagado.
  */
 export async function registerPayment(ownerId: string, _prev: SimpleResult | null, fd: FormData): Promise<SimpleResult> {
   await requireSuperadmin();
@@ -145,10 +260,11 @@ export async function registerPayment(ownerId: string, _prev: SimpleResult | nul
   const db = createAdminClient();
   const { data: acc } = await db
     .from("accounts")
-    .select("paid_until, is_superadmin")
+    .select("paid_until, is_superadmin, status")
     .eq("owner_id", ownerId)
     .maybeSingle();
   if (!acc || acc.is_superadmin) return { ok: false, error: "Cuenta no encontrada" };
+  if (acc.status === "pendiente") return { ok: false, error: "La cuenta está pendiente: usa «Pago confirmado: activar»" };
 
   const period = renewal(acc.paid_until, months);
   // Si otro pago entró entremedio (doble clic), no se pisa ni se suma dos veces.
@@ -178,8 +294,9 @@ export async function resetPassword(ownerId: string, _prev: CredentialsResult | 
   await requireSuperadmin();
   if (!UUID_RE.test(ownerId)) return { ok: false, error: "Cuenta inválida" };
   const db = createAdminClient();
-  const { data: acc } = await db.from("accounts").select("is_superadmin").eq("owner_id", ownerId).maybeSingle();
+  const { data: acc } = await db.from("accounts").select("is_superadmin, status").eq("owner_id", ownerId).maybeSingle();
   if (!acc || acc.is_superadmin) return { ok: false, error: "Cuenta no encontrada" };
+  if (acc.status === "pendiente") return { ok: false, error: "La cuenta está pendiente de pago: actívala primero" };
 
   const password = tempPassword();
   const { data, error } = await db.auth.admin.updateUserById(ownerId, { password });

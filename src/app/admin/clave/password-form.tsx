@@ -17,7 +17,6 @@ export function PasswordForm() {
       </label>
       <p className="text-xs text-muted">Mínimo 10 caracteres.</p>
       {result && !result.ok && <p className="text-sm text-danger">{result.error}</p>}
-      {result?.ok && <p className="text-sm text-ok">Contraseña cambiada ✓</p>}
       <button className="btn btn-primary" disabled={pending}>
         {pending ? "Guardando…" : "Guardar"}
       </button>

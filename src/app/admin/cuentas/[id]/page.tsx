@@ -16,7 +16,8 @@ import {
 } from "@/lib/billing";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PhaseBadge } from "../phase-badge";
-import { EditAccountForm, PaymentForm, ResetPasswordButton } from "./forms";
+import { clp, termOf } from "@/lib/pricing";
+import { ActivateForm, EditAccountForm, PaymentForm, ResetPasswordButton } from "./forms";
 
 export const metadata = { title: "Cuenta" };
 
@@ -30,7 +31,6 @@ type Payment = {
   note: string | null;
 };
 
-const clp = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP" });
 
 export default function CuentaPage(props: PageProps<"/admin/cuentas/[id]">) {
   return (
@@ -51,10 +51,11 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   await requireSuperadmin();
   const db = createAdminClient();
 
-  const [accRes, payRes, qrRes] = await Promise.all([
+  const [accRes, payRes, qrRes, quoteRes] = await Promise.all([
     db.from("accounts").select("*").eq("owner_id", id).eq("is_superadmin", false).maybeSingle(),
     db.from("account_payments").select("*").eq("owner_id", id).order("created_at", { ascending: false }),
     db.from("qr_codes").select("id, title, slug, is_active").eq("owner_id", id).order("created_at"),
+    db.from("quote_requests").select("total_clp").eq("owner_id", id).eq("status", "cuenta_creada").order("created_at", { ascending: false }).limit(1),
   ]);
   const a = accRes.data as Account | null;
   if (!a) notFound();
@@ -65,13 +66,20 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const phase = phaseOf(a, today);
   const late = daysOverdue(a, today);
   const owed = monthsOwed(a, today);
-  const next12 = renewal(a.paid_until, 12, today);
+  const nextTerm = renewal(a.paid_until, a.term_months, today);
+  const pending = a.status === "pendiente";
+  const term = termOf(a.term_months);
+  const quoted = quoteRes.data?.[0]?.total_clp ?? null;
 
   return (
     <div className="mt-2 flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold">{a.company}</h1>
-        <PhaseBadge phase={phase} />
+        {pending ? (
+          <span className="rounded-full bg-warn-bg px-2 py-0.5 text-xs font-medium text-warn-fg">Pendiente de pago</span>
+        ) : (
+          <PhaseBadge phase={phase} />
+        )}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -84,8 +92,13 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
             <dd>
               {packageLabel(a.max_qr)} · usa {qrs.length}
             </dd>
+            <dt className="text-muted">Plazo</dt>
+            <dd>
+              {term?.label ?? `${a.term_months} meses`}
+              {a.discount_pct ? ` · −${a.discount_pct}%` : ""}
+            </dd>
             <dt className="text-muted">Pagado hasta</dt>
-            <dd>{a.paid_until ? fechaCorta(a.paid_until) : "Sin vencimiento"}</dd>
+            <dd>{pending ? "Aún no activa" : a.paid_until ? fechaCorta(a.paid_until) : "Sin vencimiento"}</dd>
             {a.paid_until && late !== null && late > 0 && (
               <>
                 <dt className="text-muted">Atraso</dt>
@@ -105,19 +118,57 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
             <dt className="text-muted">Clave</dt>
             <dd>{a.must_change_password ? "Temporal (aún no la cambia)" : "Propia"}</dd>
           </dl>
-          <ResetPasswordButton ownerId={a.owner_id} />
+          {!pending && <ResetPasswordButton ownerId={a.owner_id} />}
         </section>
 
-        <section className="card flex flex-col gap-3 p-5">
-          <h2 className="font-semibold">Registrar pago</h2>
-          <p className="text-sm text-muted">
-            El periodo nuevo parte donde terminó el anterior
-            {a.paid_until ? ` (${fechaCorta(a.paid_until)})` : ""}, no el día del pago. Así los meses caídos
-            quedan cobrados. Con 12 meses queda pagado hasta el <strong>{fechaCorta(next12.to)}</strong>.
-          </p>
-          <PaymentForm ownerId={a.owner_id} today={today} />
-        </section>
+        {pending ? (
+          <section className="card flex flex-col gap-3 p-5">
+            <h2 className="font-semibold">Activar con el pago</h2>
+            <p className="text-sm text-muted">
+              El cliente aún no puede entrar. Cuando verifiques el pago
+              {quoted !== null ? <> (cotizado: <strong>{clp(quoted)} + IVA</strong>)</> : null}, actívala: el periodo de{" "}
+              {term?.label ?? `${a.term_months} meses`} parte en la fecha de inicio y le enviamos su acceso.
+            </p>
+            <ActivateForm ownerId={a.owner_id} today={today} amount={quoted} />
+          </section>
+        ) : (
+          <section className="card flex flex-col gap-3 p-5">
+            <h2 className="font-semibold">Registrar pago</h2>
+            <p className="text-sm text-muted">
+              El periodo nuevo parte donde terminó el anterior
+              {a.paid_until ? ` (${fechaCorta(a.paid_until)})` : ""}, no el día del pago. Así los meses caídos
+              quedan cobrados. Renovando {term?.label.toLowerCase() ?? `${a.term_months} meses`} queda pagado hasta el{" "}
+              <strong>{fechaCorta(nextTerm.to)}</strong>.
+            </p>
+            <PaymentForm ownerId={a.owner_id} today={today} months={a.term_months} />
+          </section>
+        )}
       </div>
+
+      <section className="card p-5">
+        <h2 className="mb-3 font-semibold">Contacto y facturación</h2>
+        <p className="mb-3 text-xs text-muted">Los completa el cliente en «Mi cuenta».</p>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+          <dt className="text-muted">Contacto</dt>
+          <dd>{[a.contact_name, a.contact_phone].filter(Boolean).join(" · ") || "—"}</dd>
+          <dt className="text-muted">Documento</dt>
+          <dd>{a.billing_type === "persona" ? "Boleta" : "Factura"}</dd>
+          <dt className="text-muted">{a.billing_type === "persona" ? "Nombre" : "Razón social"}</dt>
+          <dd>{a.billing_name ?? "—"}</dd>
+          <dt className="text-muted">RUT</dt>
+          <dd>{a.billing_rut ?? "—"}</dd>
+          {a.billing_type === "empresa" && (
+            <>
+              <dt className="text-muted">Giro</dt>
+              <dd>{a.billing_giro ?? "—"}</dd>
+            </>
+          )}
+          <dt className="text-muted">Dirección</dt>
+          <dd>{[a.billing_address, a.billing_comuna, a.billing_city].filter(Boolean).join(", ") || "—"}</dd>
+          <dt className="text-muted">Enviar a</dt>
+          <dd className="break-all">{a.billing_email ?? a.contact_email ?? "—"}</dd>
+        </dl>
+      </section>
 
       <section className="card p-5">
         <h2 className="mb-3 font-semibold">Paquete y datos</h2>
@@ -140,7 +191,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
                   {p.note && <span className="block text-muted">{p.note}</span>}
                 </span>
                 <span className="text-right text-muted">
-                  {p.amount_clp !== null && <span className="block text-fg">{clp.format(p.amount_clp)}</span>}
+                  {p.amount_clp !== null && <span className="block text-fg">{clp(p.amount_clp)}</span>}
                   pagado el {fechaCorta(p.paid_on)}
                 </span>
               </li>

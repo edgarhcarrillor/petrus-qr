@@ -45,6 +45,7 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div className="mt-2">
       <h1 className="mb-1 text-2xl font-semibold">{qr.title}</h1>
+      {qr.client_label && <p className="text-sm font-medium text-brand">{qr.client_label}</p>}
       {qr.description && <p className="mb-6 text-muted">{qr.description}</p>}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[18rem_1fr]">
@@ -68,7 +69,7 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
             <h2 className="border-b border-line p-5 font-semibold">Historial</h2>
             <VersionList qrId={qr.id} currentId={qr.current_version_id} versions={versions} />
           </div>
-          <Settings qrId={qr.id} title={qr.title} description={qr.description}
+          <Settings qrId={qr.id} title={qr.title} description={qr.description} clientLabel={qr.client_label}
             showLogo={qr.show_logo}
             hasLogo={!!logo}
             featLogo={account.feat_logo}

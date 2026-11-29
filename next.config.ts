@@ -11,6 +11,10 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async redirects() {
+    // El logo ahora vive en «Mi cuenta».
+    return [{ source: "/admin/logo", destination: "/admin/cuenta#logo", permanent: false }];
+  },
   async headers() {
     const base = [
       { key: "X-Content-Type-Options", value: "nosniff" },

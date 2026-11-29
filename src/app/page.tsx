@@ -14,9 +14,12 @@ export default function Home() {
         Imprime un QR una sola vez y actualiza lo que muestra cuando quieras: planos, fotos, links
         o instrucciones. Los planos se ven en el teléfono sin descargar el archivo.
       </p>
-      <div>
-        <Link href="/admin" className="btn btn-primary">
-          Ir al panel
+      <div className="flex flex-wrap gap-2">
+        <Link href="/cotizar" className="btn btn-primary">
+          Cotiza tu paquete
+        </Link>
+        <Link href="/admin" className="btn">
+          Entrar al panel
         </Link>
       </div>
     </main>

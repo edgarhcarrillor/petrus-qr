@@ -7,6 +7,11 @@ import { requireUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BUCKET, type ContentKind, type PageRef } from "@/lib/constants";
 import { newSlug } from "@/lib/slug";
+import { formatRut, isValidRut } from "@/lib/rut";
+import { CONTACT_EMAIL } from "@/lib/billing";
+import { appUrl, emailLayout, sendEmail } from "@/lib/email";
+import { clp } from "@/lib/pricing";
+import { upgradeOffer, type UpgradeTarget } from "@/lib/upgrades";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -16,18 +21,27 @@ function clean(v: FormDataEntryValue | null, max: number) {
 
 export async function createQr(formData: FormData) {
   const { supabase, user, account } = await requireAccount();
-  if (!account.editable) redirect("/admin");
+  if (!account.editable || account.is_superadmin) redirect("/admin");
   const title = clean(formData.get("title"), 120);
   const description = clean(formData.get("description"), 1000) || null;
+  const clientLabel = clean(formData.get("client_label"), 80) || null;
   if (!title) throw new Error("El nombre es obligatorio");
+  const rawId = clean(formData.get("id"), 36);
+  const id = /^[0-9a-f-]{36}$/i.test(rawId) ? rawId : crypto.randomUUID();
 
   // Reintenta ante el improbable choque de slug (unique).
   for (let i = 0; i < 5; i++) {
     const { data, error } = await supabase
       .from("qr_codes")
-      .insert({ owner_id: user.id, slug: newSlug(), title, description })
+      .insert({ id, owner_id: user.id, slug: newSlug(), title, description, client_label: clientLabel })
       .select("id")
       .single();
+    // Mismo formulario enviado dos veces: el QR ya existe, se va a él.
+    if (error?.code === "23505" && /qr_codes_pkey/.test(error.message)) {
+      const { data: mine } = await supabase.from("qr_codes").select("id").eq("id", id).maybeSingle();
+      if (mine) redirect(`/admin/qr/${id}`);
+      throw new Error("No se pudo crear el QR, intenta de nuevo");
+    }
     if (!error && data) {
       revalidatePath("/admin");
       redirect(`/admin/qr/${data.id}`);
@@ -47,6 +61,7 @@ export async function updateQrMeta(qrId: string, formData: FormData): Promise<Ac
     .update({
       title,
       description: clean(formData.get("description"), 1000) || null,
+      client_label: clean(formData.get("client_label"), 80) || null,
       show_logo: formData.get("show_logo") === "on",
     })
     .eq("id", qrId);
@@ -259,5 +274,126 @@ export async function changePassword(_prev: ActionResult | null, formData: FormD
   if (error) return { ok: false, error: error.message };
   await createAdminClient().from("accounts").update({ must_change_password: false }).eq("owner_id", user.id);
   revalidatePath("/admin", "layout");
+  redirect("/admin");
+}
+
+// ─── Mi cuenta: contacto y facturación ──────────────────────────────────────
+
+/**
+ * El cliente actualiza SOLO sus datos de contacto y facturación (no el paquete
+ * ni el vencimiento). Se permite aunque la cuenta esté en solo lectura: los
+ * necesita para pagar.
+ */
+export async function updateMyAccount(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const { user } = await requireUser();
+  const type = formData.get("billing_type") === "persona" ? "persona" : "empresa";
+  const rutRaw = clean(formData.get("billing_rut"), 20);
+  if (rutRaw && !isValidRut(rutRaw)) return { ok: false, error: "El RUT no es válido (revisa el dígito verificador)" };
+  const billingEmail = clean(formData.get("billing_email"), 200);
+  if (billingEmail && !/^[^s@]+@[^s@]+.[^s@]+$/.test(billingEmail)) {
+    return { ok: false, error: "El correo de facturación no es válido" };
+  }
+
+  const row = {
+    contact_name: clean(formData.get("contact_name"), 120) || null,
+    contact_phone: clean(formData.get("contact_phone"), 40) || null,
+    billing_type: type,
+    billing_name: clean(formData.get("billing_name"), 160) || null,
+    billing_rut: rutRaw ? formatRut(rutRaw) : null,
+    billing_giro: type === "empresa" ? clean(formData.get("billing_giro"), 160) || null : null,
+    billing_address: clean(formData.get("billing_address"), 200) || null,
+    billing_comuna: clean(formData.get("billing_comuna"), 80) || null,
+    billing_city: clean(formData.get("billing_city"), 80) || null,
+    billing_email: billingEmail || null,
+  };
+  if (type === "empresa" && (!row.billing_name || !row.billing_rut || !row.billing_giro || !row.billing_address || !row.billing_comuna)) {
+    return { ok: false, error: "Para factura completa razón social, RUT, giro, dirección y comuna" };
+  }
+
+  const { error } = await createAdminClient().from("accounts").update(row).eq("owner_id", user.id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/admin/cuenta");
+  return { ok: true };
+}
+
+// ─── Contratar funciones o más planos (ampliación prorrateada) ──────────────
+
+/**
+ * El cliente pide una ampliación. Se recalcula el monto en el servidor, se
+ * guarda como solicitud pendiente y se avisa a ventas. Se activa cuando el
+ * superadmin confirma el pago.
+ */
+export async function requestUpgrade(target: UpgradeTarget): Promise<ActionResult> {
+  const { user, account } = await requireAccount();
+  const offer = upgradeOffer(account, target);
+  if (!offer.ok) return { ok: false, error: offer.reason };
+
+  const db = createAdminClient();
+  const { count } = await db
+    .from("quote_requests")
+    .select("id", { count: "exact", head: true })
+    .eq("owner_id", user.id)
+    .eq("status", "pendiente");
+  if ((count ?? 0) > 0) {
+    return { ok: false, error: "Ya tienes una solicitud pendiente de pago. Cuando la activemos podrás pedir otra." };
+  }
+
+  const { data, error } = await db
+    .from("quote_requests")
+    .insert({
+      kind: "ampliacion",
+      owner_id: user.id,
+      max_qr: offer.next.maxQr,
+      feat_logo: offer.next.features.logo,
+      feat_search: offer.next.features.search,
+      feat_feedback: offer.next.features.feedback,
+      term_months: account.term_months,
+      discount_pct: account.discount_pct,
+      monthly_clp: offer.monthlyNew,
+      total_clp: offer.amount,
+      months_charged: offer.months,
+      summary: offer.summary,
+      company: account.company,
+      contact_name: account.contact_name,
+      email: user.email ?? account.contact_email,
+    })
+    .select("id")
+    .single();
+  if (error || !data) return { ok: false, error: "No pudimos registrar la solicitud. Intenta de nuevo." };
+
+  const base = await appUrl();
+  const rows: [string, string][] = [
+    ["Pide", offer.summary],
+    ["Meses que quedan del periodo", String(offer.months)],
+    ["Descuento del contrato", `${account.discount_pct}%`],
+    ["A pagar", `${clp(offer.amount)} + IVA`],
+    ["Nuevo precio de lista", `${clp(offer.monthlyNew)} al mes`],
+  ];
+  await Promise.all([
+    sendEmail({
+      to: CONTACT_EMAIL,
+      replyTo: user.email ?? undefined,
+      subject: `Ampliación Petrus QR: ${account.company} — ${clp(offer.amount)}`,
+      html: emailLayout({
+        title: `${account.company} quiere ampliar su paquete`,
+        rows,
+        button: { href: `${base}/admin/solicitudes/${data.id}`, label: "Ver solicitud" },
+        outro: "Se activa en la cuenta al tocar «Pagado: activar».",
+      }),
+    }),
+    user.email
+      ? sendEmail({
+          to: account.billing_email ?? user.email,
+          subject: "Recibimos tu solicitud en Petrus QR",
+          html: emailLayout({
+            title: "Recibimos tu solicitud",
+            intro: "Te enviaremos los datos de pago. Apenas lo confirmemos, se activa en tu cuenta.",
+            rows,
+          }),
+        })
+      : Promise.resolve(false),
+  ]);
+
+  revalidatePath("/admin/cuenta");
   return { ok: true };
 }

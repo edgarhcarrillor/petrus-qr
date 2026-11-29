@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { KeyRound, Users } from "lucide-react";
+import { Building2, CircleUserRound, Inbox, LayoutDashboard, QrCode, Users } from "lucide-react";
 import { requireAccount } from "@/lib/account";
+import { countOpenRequests } from "@/lib/requests";
 import {
   addDays,
   CONTACT_EMAIL,
@@ -10,21 +11,51 @@ import {
   HOLD_AFTER_DAYS,
 } from "@/lib/billing";
 
-/** Enlaces del encabezado que dependen de la cuenta (va dentro de <Suspense>). */
+function NavLink({ href, title, icon: Icon, children }: { href: string; title: string; icon: typeof Users; children: React.ReactNode }) {
+  return (
+    <Link href={href} className="btn border-transparent px-2 text-muted" title={title}>
+      <Icon size={16} />
+      <span className="hidden sm:inline">{children}</span>
+    </Link>
+  );
+}
+
+/** Enlaces del encabezado según el tipo de cuenta (va dentro de <Suspense>). */
 export async function AccountNav() {
   const { account } = await requireAccount();
+  const open = account.is_superadmin ? await countOpenRequests() : 0;
   return (
     <>
-      {account.is_superadmin && (
-        <Link href="/admin/cuentas" className="btn border-transparent px-2 text-muted" title="Cuentas de clientes">
-          <Users size={16} />
-          <span className="hidden sm:inline">Cuentas</span>
-        </Link>
+      <span
+        className="mr-2 hidden max-w-48 items-center gap-1.5 truncate border-r border-line pr-3 text-sm text-muted md:inline-flex"
+        title={account.company}
+      >
+        <Building2 size={15} className="shrink-0" />
+        <span className="truncate">{account.is_superadmin ? "Administración" : account.company}</span>
+      </span>
+      {account.is_superadmin ? (
+        <>
+          <NavLink href="/admin" title="Panel de la plataforma" icon={LayoutDashboard}>
+            Panel
+          </NavLink>
+          <NavLink href="/admin/solicitudes" title="Solicitudes por atender" icon={Inbox}>
+            Solicitudes
+            {open > 0 && (
+              <span className="ml-1.5 rounded-full bg-danger px-1.5 py-0.5 text-xs font-semibold text-white">{open}</span>
+            )}
+          </NavLink>
+          <NavLink href="/admin/cuentas" title="Cuentas de clientes" icon={Users}>
+            Cuentas
+          </NavLink>
+        </>
+      ) : (
+        <NavLink href="/admin" title="Mis QR" icon={QrCode}>
+          Mis QR
+        </NavLink>
       )}
-      <Link href="/admin/clave" className="btn border-transparent px-2 text-muted" title="Cambiar contraseña">
-        <KeyRound size={16} />
-        <span className="hidden sm:inline">Clave</span>
-      </Link>
+      <NavLink href="/admin/cuenta" title="Mi cuenta: membresía, facturación, logo y contraseña" icon={CircleUserRound}>
+        Mi cuenta
+      </NavLink>
     </>
   );
 }

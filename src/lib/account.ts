@@ -12,10 +12,42 @@ export type Account = {
   feat_search: boolean;
   feat_logo: boolean;
   adjust_service: boolean;
+  feat_feedback: boolean;
+  /** 'pendiente' = creada, esperando el pago (no entra ni edita). */
+  status: "pendiente" | "activa";
+  term_months: number;
+  discount_pct: number;
   paid_until: string | null;
   must_change_password: boolean;
   notes: string | null;
   created_at: string;
+} & BillingInfo;
+
+/** Datos de contacto y facturación (migración 0006). Los edita el propio cliente. */
+export type BillingInfo = {
+  contact_name: string | null;
+  contact_phone: string | null;
+  billing_type: "empresa" | "persona";
+  billing_name: string | null;
+  billing_rut: string | null;
+  billing_giro: string | null;
+  billing_address: string | null;
+  billing_comuna: string | null;
+  billing_city: string | null;
+  billing_email: string | null;
+};
+
+export const EMPTY_BILLING: BillingInfo = {
+  contact_name: null,
+  contact_phone: null,
+  billing_type: "empresa",
+  billing_name: null,
+  billing_rut: null,
+  billing_giro: null,
+  billing_address: null,
+  billing_comuna: null,
+  billing_city: null,
+  billing_email: null,
 };
 
 export type AccountState = Account & { phase: Phase; editable: boolean };
@@ -28,6 +60,7 @@ export async function requireAccount() {
   const { supabase, user } = await requireUser();
   const { data } = await supabase.from("accounts").select("*").eq("owner_id", user.id).maybeSingle();
   const row: Account = (data as Account | null) ?? {
+    ...EMPTY_BILLING,
     owner_id: user.id,
     company: "Cuenta sin configurar",
     contact_email: user.email ?? null,
@@ -36,12 +69,20 @@ export async function requireAccount() {
     feat_search: false,
     feat_logo: false,
     adjust_service: false,
+    feat_feedback: false,
+    status: "pendiente",
+    term_months: 12,
+    discount_pct: 0,
     paid_until: "1970-01-01",
     must_change_password: false,
     notes: null,
     created_at: new Date(0).toISOString(),
   };
-  const account: AccountState = { ...row, phase: phaseOf(row), editable: canEdit(row) };
+  const account: AccountState = {
+    ...row,
+    phase: phaseOf(row),
+    editable: row.status === "activa" && canEdit(row),
+  };
   return { supabase, user, account };
 }
 

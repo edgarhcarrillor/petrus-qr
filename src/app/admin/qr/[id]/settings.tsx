@@ -7,6 +7,7 @@ export function Settings({
   qrId,
   title,
   description,
+  clientLabel,
   showLogo,
   hasLogo,
   featLogo,
@@ -16,6 +17,7 @@ export function Settings({
   qrId: string;
   title: string;
   description: string | null;
+  clientLabel: string | null;
   showLogo: boolean;
   hasLogo: boolean;
   featLogo: boolean;
@@ -42,6 +44,10 @@ export function Settings({
           <input name="title" defaultValue={title} required maxLength={120} />
         </label>
         <label className="field">
+          <span>Cliente / instalación</span>
+          <input name="client_label" defaultValue={clientLabel ?? ""} maxLength={80} placeholder="Ej: Minera Norte — Planta 2" />
+        </label>
+        <label className="field">
           <span>Descripción interna</span>
           <textarea name="description" defaultValue={description ?? ""} rows={2} maxLength={1000} />
         </label>
@@ -51,7 +57,7 @@ export function Settings({
           <span>
             <span className="font-medium">Mostrar el logo en el centro del QR</span>
             <span className="block text-muted">
-              {hasLogo ? "Usa el logo de la empresa." : "Aún no hay logo: súbelo en «Logo»."}
+              {hasLogo ? "Usa el logo de la empresa." : "Aún no hay logo: súbelo en «Mi cuenta»."}
             </span>
           </span>
         </label>}
