@@ -19,7 +19,19 @@ const TABS: { kind: ContentKind; icon: typeof FileText }[] = [
 const MAX_FILE_MB = 50;
 const WATERMARK = `${process.env.NEXT_PUBLIC_WATERMARK_TEXT || "Petrus Tech"} · Confidencial`;
 
-export function ContentEditor({ qrId, ownerId }: { qrId: string; ownerId: string }) {
+export function ContentEditor({
+  qrId,
+  ownerId,
+  readOnly = false,
+  featSearch = true,
+}: {
+  qrId: string;
+  ownerId: string;
+  /** Cuenta con pago pendiente (más de 15 días): no se puede publicar. */
+  readOnly?: boolean;
+  /** El paquete incluye el buscador de marquillas. */
+  featSearch?: boolean;
+}) {
   const router = useRouter();
   const [kind, setKind] = useState<ContentKind>("pdf");
   const [status, setStatus] = useState<string | null>(null);
@@ -131,6 +143,17 @@ export function ContentEditor({ qrId, ownerId }: { qrId: string; ownerId: string
     }
   }
 
+  if (readOnly) {
+    return (
+      <div className="card p-5">
+        <h2 className="mb-1 font-semibold">Publicar contenido nuevo</h2>
+        <p className="text-sm text-muted">
+          No disponible mientras la cuenta tenga un pago pendiente. El contenido actual se sigue mostrando.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="card p-5">
       <h2 className="mb-1 font-semibold">Publicar contenido nuevo</h2>
@@ -170,7 +193,7 @@ export function ContentEditor({ qrId, ownerId }: { qrId: string; ownerId: string
                 accept={kind === "pdf" ? "application/pdf,.pdf" : "image/*"}
               />
             </label>
-            {kind === "pdf" && (
+            {kind === "pdf" && featSearch && (
               <label className="flex items-start gap-3 rounded-lg border border-line p-3 text-sm">
                 <input name="searchable" type="checkbox" className="mt-0.5 size-4 accent-brand" />
                 <span>

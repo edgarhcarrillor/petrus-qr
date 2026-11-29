@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Brand } from "@/components/brand";
+import { issueHoldToken } from "@/lib/hold";
 import { getPublicQr, signPages } from "@/lib/public-qr";
+import { HoldGate } from "./hold-gate";
 import { Viewer } from "./viewer";
 
 export const metadata: Metadata = {
@@ -29,16 +31,6 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
   if (!qr.is_active) return <Message title="No disponible" text="Este contenido está pausado por ahora." />;
   if (!version) return <Message title={qr.title} text="Todavía no hay contenido publicado en este QR." />;
 
-  if (version.kind === "link" && version.link_url) {
-    return (
-      <Message title={qr.title}>
-        <a href={version.link_url} className="btn btn-primary mt-4" rel="noreferrer">
-          Abrir enlace
-        </a>
-      </Message>
-    );
-  }
-
   const header = (
     <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5">
       <div className="min-w-0">
@@ -50,6 +42,21 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
       <Brand dark height={26} label={false} priority className="shrink-0" />
     </header>
   );
+
+  // Cuenta del dueño con pago pendiente hace más de 30 días: espera de 2:30.
+  if (found.phase === "espera") {
+    return <HoldGate slug={qr.slug} title={qr.title} token={issueHoldToken(qr.slug)} header={header} />;
+  }
+
+  if (version.kind === "link" && version.link_url) {
+    return (
+      <Message title={qr.title}>
+        <a href={version.link_url} className="btn btn-primary mt-4" rel="noreferrer">
+          Abrir enlace
+        </a>
+      </Message>
+    );
+  }
 
   if (version.kind === "text") {
     return (
@@ -70,7 +77,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
   return (
     <>
       {header}
-      <Viewer pages={pages} title={qr.title} slug={qr.slug} searchable={version.kind === "pdf" && version.searchable} />
+      <Viewer pages={pages} title={qr.title} slug={qr.slug} searchable={version.kind === "pdf" && version.searchable && found.featSearch} />
     </>
   );
 }

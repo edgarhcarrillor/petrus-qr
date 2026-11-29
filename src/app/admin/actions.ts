@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { friendlyDbError, requireAccount } from "@/lib/account";
 import { requireUser } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { BUCKET, type ContentKind, type PageRef } from "@/lib/constants";
 import { newSlug } from "@/lib/slug";
 
@@ -13,7 +15,8 @@ function clean(v: FormDataEntryValue | null, max: number) {
 }
 
 export async function createQr(formData: FormData) {
-  const { supabase, user } = await requireUser();
+  const { supabase, user, account } = await requireAccount();
+  if (!account.editable) redirect("/admin");
   const title = clean(formData.get("title"), 120);
   const description = clean(formData.get("description"), 1000) || null;
   if (!title) throw new Error("El nombre es obligatorio");
@@ -29,7 +32,8 @@ export async function createQr(formData: FormData) {
       revalidatePath("/admin");
       redirect(`/admin/qr/${data.id}`);
     }
-    if (error && error.code !== "23505") throw new Error(error.message);
+    if (error?.code === "P0001") redirect("/admin/nuevo"); // límite del paquete
+    if (error && error.code !== "23505") throw new Error(friendlyDbError(error));
   }
   throw new Error("No se pudo generar un código único, intenta de nuevo");
 }
@@ -46,7 +50,7 @@ export async function updateQrMeta(qrId: string, formData: FormData): Promise<Ac
       show_logo: formData.get("show_logo") === "on",
     })
     .eq("id", qrId);
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: friendlyDbError(error) };
   revalidatePath(`/admin/qr/${qrId}`);
   return { ok: true };
 }
@@ -54,7 +58,7 @@ export async function updateQrMeta(qrId: string, formData: FormData): Promise<Ac
 export async function setQrActive(qrId: string, active: boolean): Promise<ActionResult> {
   const { supabase } = await requireUser();
   const { error } = await supabase.from("qr_codes").update({ is_active: active }).eq("id", qrId);
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: friendlyDbError(error) };
   revalidatePath(`/admin/qr/${qrId}`);
   revalidatePath("/admin");
   return { ok: true };
@@ -78,7 +82,8 @@ export type PublishInput = {
  * Los archivos ya fueron subidos por el navegador a <uid>/<qrId>/<versionId>/.
  */
 export async function publishVersion(input: PublishInput): Promise<ActionResult> {
-  const { supabase, user } = await requireUser();
+  const { supabase, user, account } = await requireAccount();
+  if (!account.editable) return { ok: false, error: friendlyDbError({ code: "42501", message: "" }) };
   const prefix = `${user.id}/${input.qrId}/${input.versionId}/`;
   const inPrefix = (p?: string) => !p || p.startsWith(prefix);
 
@@ -118,7 +123,7 @@ export async function publishVersion(input: PublishInput): Promise<ActionResult>
       height: Math.round(p.height),
       ...(p.name ? { name: String(p.name).slice(0, 90) } : {}),
     }));
-    row.searchable = input.kind === "pdf" && !!input.searchable && !!input.indexPath;
+    row.searchable = input.kind === "pdf" && account.feat_search && !!input.searchable && !!input.indexPath;
     row.index_path = row.searchable ? input.indexPath : null;
     row.original_path = input.originalPath ?? null;
     row.original_name = input.originalName?.slice(0, 200) ?? null;
@@ -126,13 +131,13 @@ export async function publishVersion(input: PublishInput): Promise<ActionResult>
   }
 
   const { error: insErr } = await supabase.from("qr_versions").insert(row);
-  if (insErr) return { ok: false, error: insErr.message };
+  if (insErr) return { ok: false, error: friendlyDbError(insErr) };
 
   const { error: updErr } = await supabase
     .from("qr_codes")
     .update({ current_version_id: input.versionId })
     .eq("id", input.qrId);
-  if (updErr) return { ok: false, error: updErr.message };
+  if (updErr) return { ok: false, error: friendlyDbError(updErr) };
 
   revalidatePath(`/admin/qr/${input.qrId}`);
   revalidatePath("/admin");
@@ -149,7 +154,7 @@ export async function setCurrentVersion(qrId: string, versionId: string): Promis
     .maybeSingle();
   if (!v) return { ok: false, error: "Versión no encontrada" };
   const { error } = await supabase.from("qr_codes").update({ current_version_id: versionId }).eq("id", qrId);
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: friendlyDbError(error) };
   revalidatePath(`/admin/qr/${qrId}`);
   return { ok: true };
 }
@@ -173,7 +178,7 @@ export async function deleteVersion(qrId: string, versionId: string): Promise<Ac
     return { ok: false, error: "No puedes borrar la versión que se está mostrando" };
   }
   const { error } = await supabase.from("qr_versions").delete().eq("id", versionId).eq("qr_id", qrId);
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: friendlyDbError(error) };
   await removeFolder(supabase, `${user.id}/${qrId}/${versionId}`);
   revalidatePath(`/admin/qr/${qrId}`);
   return { ok: true };
@@ -206,7 +211,8 @@ export async function signOut() {
 
 /** Registra el logo ya subido (PNG normalizado en <uid>/brand/) y borra el anterior. */
 export async function saveLogo(path: string, aspect: number): Promise<ActionResult> {
-  const { supabase, user } = await requireUser();
+  const { supabase, user, account } = await requireAccount();
+  if (!account.feat_logo) return { ok: false, error: "Tu paquete no incluye logo en el QR" };
   if (!path.startsWith(`${user.id}/brand/`) || !/\.png$/.test(path)) return { ok: false, error: "Ruta inválida" };
   if (!(aspect >= 0.1 && aspect <= 10)) return { ok: false, error: "Proporción del logo fuera de rango" };
 
@@ -218,7 +224,7 @@ export async function saveLogo(path: string, aspect: number): Promise<ActionResu
   const { error } = await supabase
     .from("owner_settings")
     .upsert({ owner_id: user.id, logo_path: path, logo_aspect: aspect });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: friendlyDbError(error) };
   if (prev?.logo_path && prev.logo_path !== path) await supabase.storage.from(BUCKET).remove([prev.logo_path]);
 
   revalidatePath("/admin", "layout");
@@ -235,8 +241,23 @@ export async function removeLogo(): Promise<ActionResult> {
   const { error } = await supabase
     .from("owner_settings")
     .upsert({ owner_id: user.id, logo_path: null, logo_aspect: null });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: friendlyDbError(error) };
   if (prev?.logo_path) await supabase.storage.from(BUCKET).remove([prev.logo_path]);
+  revalidatePath("/admin", "layout");
+  return { ok: true };
+}
+
+// ─── Contraseña ─────────────────────────────────────────────────────────────
+
+export async function changePassword(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const { supabase, user } = await requireUser();
+  const password = String(formData.get("password") ?? "");
+  const repeat = String(formData.get("repeat") ?? "");
+  if (password.length < 10) return { ok: false, error: "Usa al menos 10 caracteres" };
+  if (password !== repeat) return { ok: false, error: "Las contraseñas no coinciden" };
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return { ok: false, error: error.message };
+  await createAdminClient().from("accounts").update({ must_change_password: false }).eq("owner_id", user.id);
   revalidatePath("/admin", "layout");
   return { ok: true };
 }

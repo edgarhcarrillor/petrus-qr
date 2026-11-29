@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { requireUser } from "@/lib/auth";
+import { requireAccount } from "@/lib/account";
 import { getOwnerLogo } from "@/lib/brand";
 import { daysAgoIso } from "@/lib/format";
 import type { QrCode, QrVersion } from "@/lib/types";
@@ -28,7 +28,7 @@ export default function QrPage(props: PageProps<"/admin/qr/[id]">) {
 async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const { supabase, user } = await requireUser();
+  const { supabase, user, account } = await requireAccount();
 
   const since = daysAgoIso(30);
   const [qrRes, versionsRes, totalRes, monthRes, logo] = await Promise.all([
@@ -36,7 +36,7 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
     supabase.from("qr_versions").select("*").eq("qr_id", id).order("created_at", { ascending: false }),
     supabase.from("qr_scans").select("id", { count: "exact", head: true }).eq("qr_id", id),
     supabase.from("qr_scans").select("id", { count: "exact", head: true }).eq("qr_id", id).gte("scanned_at", since),
-    getOwnerLogo(supabase, user.id),
+    account.feat_logo ? getOwnerLogo(supabase, user.id) : Promise.resolve(null),
   ]);
   const qr = qrRes.data as QrCode | null;
   if (!qr) notFound();
@@ -63,7 +63,7 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-6">
-          <ContentEditor qrId={qr.id} ownerId={user.id} />
+          <ContentEditor qrId={qr.id} ownerId={user.id} readOnly={!account.editable} featSearch={account.feat_search} />
           <div className="card">
             <h2 className="border-b border-line p-5 font-semibold">Historial</h2>
             <VersionList qrId={qr.id} currentId={qr.current_version_id} versions={versions} />
@@ -71,6 +71,8 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
           <Settings qrId={qr.id} title={qr.title} description={qr.description}
             showLogo={qr.show_logo}
             hasLogo={!!logo}
+            featLogo={account.feat_logo}
+            readOnly={!account.editable}
             isActive={qr.is_active}
           />
         </div>

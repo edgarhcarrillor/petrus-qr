@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { requireUser } from "@/lib/auth";
+import { requireAccount } from "@/lib/account";
+import { CONTACT_EMAIL } from "@/lib/billing";
 import { getOwnerLogo } from "@/lib/brand";
 import { LogoForm } from "./logo-form";
 
@@ -25,7 +26,22 @@ export default function LogoPage() {
 }
 
 async function Current() {
-  const { supabase, user } = await requireUser();
+  const { supabase, user, account } = await requireAccount();
+  if (!account.feat_logo) {
+    return (
+      <div className="card p-6 text-muted">
+        Tu paquete no incluye el logo en el centro del QR. Para agregarlo, escribe a{" "}
+        <a href={`mailto:${CONTACT_EMAIL}`} className="font-medium text-brand underline">{CONTACT_EMAIL}</a>.
+      </div>
+    );
+  }
   const logo = await getOwnerLogo(supabase, user.id);
+  if (!account.editable) {
+    return (
+      <div className="card p-6 text-muted">
+        No puedes cambiar el logo mientras la cuenta tenga un pago pendiente.
+      </div>
+    );
+  }
   return <LogoForm ownerId={user.id} current={logo} />;
 }

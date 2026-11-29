@@ -15,11 +15,14 @@ type Mode = "idle" | "open" | "nav";
  */
 export function PlanSearch({
   slug,
+  holdToken,
   pages,
   onFocus,
   onClear,
 }: {
   slug: string;
+  /** Ficha de espera (cuenta morosa); el servidor la exige para buscar. */
+  holdToken?: string;
   pages: SignedPage[];
   onFocus: (page: number, box: Box) => void;
   onClear: () => void;
@@ -40,7 +43,8 @@ export function PlanSearch({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/v/${encodeURIComponent(slug)}/buscar?q=${encodeURIComponent(term)}`);
+      const t = holdToken ? `&t=${encodeURIComponent(holdToken)}` : "";
+      const res = await fetch(`/v/${encodeURIComponent(slug)}/buscar?q=${encodeURIComponent(term)}${t}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Error al buscar");
       setResult(data as SearchResult);

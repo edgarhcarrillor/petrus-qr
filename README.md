@@ -65,11 +65,30 @@ Cuando el dominio esté **Activo** en NIC Chile:
 
 ⚠️ **No imprimas QR definitivos antes del paso 4.** El panel muestra una advertencia mientras el dominio sea provisorio (`localhost` o `*.vercel.app`).
 
+## Cuentas, paquetes y vencimientos
+
+- `/admin/cuentas` (solo superadmin): crear clientes con correo + clave temporal, definir el paquete
+  (máximo de planos/QR, buscador de marquillas, logo, ajuste por Petrus), registrar pagos y ver quién
+  debe o está por vencer.
+- Al registrar un pago, el periodo nuevo **parte donde terminó el anterior**, no el día del pago: los
+  meses caídos quedan cobrados.
+- Fases según los días desde el vencimiento (`src/lib/billing.ts` y `account_can_edit` en la migración 0004):
+
+| Atraso | Panel del cliente | Visor público |
+|---|---|---|
+| 0 | normal | normal |
+| 1 – 15 días (gracia) | normal + aviso | normal |
+| 16 – 30 días | solo lectura | normal |
+| 31+ días | solo lectura | espera de 2 min 30 s, verificada en el servidor |
+
+- El límite de planos lo aplica la base de datos (trigger `qr_codes_limit`); la edición en solo lectura, las políticas RLS.
+
 ## Modelo de datos
 
 - `qr_codes`: un QR. El `slug` nunca cambia. `current_version_id` apunta al contenido que se muestra hoy.
 - `qr_versions`: historial de contenidos (se puede volver a cualquiera).
 - `qr_scans`: escaneos (fecha, país vía Vercel y user-agent).
+- `accounts` / `account_payments`: cliente, paquete, pagado hasta y pagos.
 
 Todas las tablas tienen `owner_id` y RLS por dueño, así que la base ya está preparada para
 convertirse en un producto con varios clientes. El visor público lee con la *service role*

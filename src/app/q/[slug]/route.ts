@@ -16,7 +16,8 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/q/[slug]">) 
     const ua = request.headers.get("user-agent");
     after(() => logScan(found.qr.id, country, ua).catch(() => {}));
 
-    if (found.version?.kind === "link" && found.version.link_url) {
+    // Con la cuenta morosa, el link también pasa por la espera del visor.
+    if (found.version?.kind === "link" && found.version.link_url && found.phase !== "espera") {
       return redirectNoStore(found.version.link_url);
     }
   }

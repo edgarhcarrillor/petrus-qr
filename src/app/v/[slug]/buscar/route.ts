@@ -11,7 +11,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/v/[slug]/bus
   const q = normalizeQuery(request.nextUrl.searchParams.get("q") ?? "");
   if (!q) return json({ error: "Escribe una marquilla" }, 400);
 
-  const result = await searchPlan(slug, q);
+  const result = await searchPlan(slug, q, request.nextUrl.searchParams.get("t"));
   if (!result) return json({ error: "Este QR no tiene buscador" }, 404);
   return json(result, 200);
 }

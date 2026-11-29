@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { FileText, Image as ImageIcon, Link2, Plus, Type } from "lucide-react";
+import { requireAccount } from "@/lib/account";
 import { requireUser } from "@/lib/auth";
 import { KIND_LABEL, type ContentKind } from "@/lib/constants";
 import { fecha } from "@/lib/format";
@@ -18,7 +19,12 @@ export default function AdminHome() {
   return (
     <>
       <div className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">Mis QR</h1>
+        <div>
+          <h1 className="text-2xl font-semibold">Mis QR</h1>
+          <Suspense fallback={null}>
+            <Usage />
+          </Suspense>
+        </div>
         <Link href="/admin/nuevo" className="btn btn-primary">
           <Plus size={16} /> Nuevo QR
         </Link>
@@ -27,6 +33,17 @@ export default function AdminHome() {
         <QrList />
       </Suspense>
     </>
+  );
+}
+
+async function Usage() {
+  const { supabase, account } = await requireAccount();
+  if (account.is_superadmin) return null;
+  const { count } = await supabase.from("qr_codes").select("id", { count: "exact", head: true });
+  return (
+    <p className="text-sm text-muted">
+      {account.company} · {count ?? 0} de {account.max_qr} planos
+    </p>
   );
 }
 

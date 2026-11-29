@@ -9,6 +9,8 @@ export function Settings({
   description,
   showLogo,
   hasLogo,
+  featLogo,
+  readOnly,
   isActive,
 }: {
   qrId: string;
@@ -16,6 +18,8 @@ export function Settings({
   description: string | null;
   showLogo: boolean;
   hasLogo: boolean;
+  featLogo: boolean;
+  readOnly: boolean;
   isActive: boolean;
 }) {
   const [pending, start] = useTransition();
@@ -41,7 +45,8 @@ export function Settings({
           <span>Descripción interna</span>
           <textarea name="description" defaultValue={description ?? ""} rows={2} maxLength={1000} />
         </label>
-        <label className="flex items-start gap-3 text-sm">
+        {!featLogo && <input type="hidden" name="show_logo" value={showLogo ? "on" : ""} />}
+        {featLogo && <label className="flex items-start gap-3 text-sm">
           <input name="show_logo" type="checkbox" defaultChecked={showLogo} className="mt-0.5 size-4 accent-brand" />
           <span>
             <span className="font-medium">Mostrar el logo en el centro del QR</span>
@@ -49,9 +54,9 @@ export function Settings({
               {hasLogo ? "Usa el logo de la empresa." : "Aún no hay logo: súbelo en «Logo»."}
             </span>
           </span>
-        </label>
+        </label>}
         {msg && <p className={`text-sm ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
-        <button className="btn self-start" disabled={pending}>
+        <button className="btn self-start" disabled={pending || readOnly}>
           Guardar
         </button>
       </form>
@@ -63,7 +68,7 @@ export function Settings({
             {isActive ? "Muestra su contenido al escanearlo." : "Al escanearlo dice «no disponible»."}
           </p>
         </div>
-        <button className="btn" disabled={pending} onClick={() => start(async () => void (await setQrActive(qrId, !isActive)))}>
+        <button className="btn" disabled={pending || readOnly} onClick={() => start(async () => void (await setQrActive(qrId, !isActive)))}>
           {isActive ? "Pausar" : "Activar"}
         </button>
       </div>

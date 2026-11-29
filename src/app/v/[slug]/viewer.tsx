@@ -27,17 +27,22 @@ export function Viewer({
   title,
   slug,
   searchable,
+  holdToken,
+  skipSplash = false,
 }: {
   pages: SignedPage[];
   title: string;
   slug: string;
   searchable: boolean;
+  holdToken?: string;
+  /** Sin portada del logo (ya se mostró la pantalla de espera). */
+  skipSplash?: boolean;
 }) {
   const [index, setIndex] = useState(0);
   const [focus, setFocus] = useState<Focus | null>(null);
   const [expired, setExpired] = useState(false);
   // Portada: el logo se ve 2 s y luego se desvanece (si la hoja ya cargó).
-  const [minDone, setMinDone] = useState(false);
+  const [minDone, setMinDone] = useState(skipSplash);
   const [loaded, setLoaded] = useState(false);
   const ready = minDone && loaded;
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -125,7 +130,7 @@ export function Viewer({
   return (
     <div ref={boxRef} className="viewer relative flex min-h-0 flex-1 flex-col overflow-hidden bg-neutral-800">
       {searchable && (
-        <PlanSearch slug={slug} pages={pages} onFocus={onSearchFocus} onClear={() => setFocus(null)} />
+        <PlanSearch slug={slug} holdToken={holdToken} pages={pages} onFocus={onSearchFocus} onClear={() => setFocus(null)} />
       )}
 
       <TransformWrapper

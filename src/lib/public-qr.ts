@@ -3,6 +3,8 @@ import { cacheLife } from "next/cache";
 import { searchIndex, type PlanIndex, type SearchResult } from "@/lib/plan-index";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BUCKET, SIGNED_URL_TTL } from "@/lib/constants";
+import { phaseOf, type Phase } from "@/lib/billing";
+import { holdTokenReady } from "@/lib/hold";
 import type { QrCode, QrVersion } from "@/lib/types";
 
 const SLUG_RE = /^[A-Za-z0-9]{6,16}$/;
@@ -10,6 +12,9 @@ const SLUG_RE = /^[A-Za-z0-9]{6,16}$/;
 export type PublicQr = {
   qr: Pick<QrCode, "id" | "slug" | "title" | "is_active">;
   version: QrVersion | null;
+  /** Estado de pago del dueño: "espera" = el visor hace esperar antes de mostrar. */
+  phase: Phase;
+  featSearch: boolean;
 };
 
 /** Lee un QR por slug saltando RLS. Devuelve null si no existe. Solo servidor. */
@@ -18,17 +23,26 @@ export async function getPublicQr(slug: string): Promise<PublicQr | null> {
   const db = createAdminClient();
   const { data: qr } = await db
     .from("qr_codes")
-    .select("id, slug, title, is_active, current_version_id")
+    .select("id, slug, title, is_active, current_version_id, owner_id")
     .eq("slug", slug)
     .maybeSingle();
   if (!qr) return null;
 
-  let version: QrVersion | null = null;
-  if (qr.current_version_id) {
-    const { data } = await db.from("qr_versions").select("*").eq("id", qr.current_version_id).maybeSingle();
-    version = (data as QrVersion) ?? null;
-  }
-  return { qr, version };
+  const [versionRes, accountRes] = await Promise.all([
+    qr.current_version_id
+      ? db.from("qr_versions").select("*").eq("id", qr.current_version_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    db.from("accounts").select("is_superadmin, paid_until, feat_search").eq("owner_id", qr.owner_id).maybeSingle(),
+  ]);
+  const version = (versionRes.data as QrVersion | null) ?? null;
+  // Sin fila de cuenta no se castiga al técnico: el QR impreso sigue funcionando.
+  const acc = accountRes.data;
+  return {
+    qr: { id: qr.id, slug: qr.slug, title: qr.title, is_active: qr.is_active },
+    version,
+    phase: acc ? phaseOf(acc) : "al_dia",
+    featSearch: acc ? acc.feat_search : true,
+  };
 }
 
 export type SignedPage = { url: string; width: number; height: number; name?: string };
@@ -71,11 +85,17 @@ async function loadIndex(path: string): Promise<PlanIndex> {
   return json;
 }
 
+/** true si este QR puede mostrar su contenido ya (al día, o la espera cumplida). */
+export function contentUnlocked(found: PublicQr, holdToken?: string | null) {
+  return found.phase !== "espera" || holdTokenReady(found.qr.slug, holdToken);
+}
+
 /** Busca en el plano actual de un QR. null = QR sin buscador o inexistente. */
-export async function searchPlan(slug: string, q: string): Promise<SearchResult | null> {
+export async function searchPlan(slug: string, q: string, holdToken?: string | null): Promise<SearchResult | null> {
   const found = await getPublicQr(slug);
   const v = found?.version;
-  if (!found?.qr.is_active || !v?.searchable || !v.index_path) return null;
+  if (!found?.qr.is_active || !found.featSearch || !v?.searchable || !v.index_path) return null;
+  if (!contentUnlocked(found, holdToken)) return null;
   try {
     return searchIndex(await loadIndex(v.index_path), q, 120);
   } catch {
