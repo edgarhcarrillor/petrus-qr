@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Building2, CircleUserRound, Inbox, LayoutDashboard, QrCode, Tags, Users } from "lucide-react";
+import { Building2, CircleUserRound, Inbox, LayoutDashboard, MessageSquareWarning, QrCode, Tags, Users } from "lucide-react";
 import { requireAccount } from "@/lib/account";
 import { countOpenRequests } from "@/lib/requests";
 import {
@@ -11,19 +11,39 @@ import {
   HOLD_AFTER_DAYS,
 } from "@/lib/billing";
 
-function NavLink({ href, title, icon: Icon, children }: { href: string; title: string; icon: typeof Users; children: React.ReactNode }) {
+function NavLink({
+  href,
+  title,
+  icon: Icon,
+  badge = 0,
+  children,
+}: {
+  href: string;
+  title: string;
+  icon: typeof Users;
+  /** Contador en rojo (se ve también en el teléfono). */
+  badge?: number;
+  children: React.ReactNode;
+}) {
   return (
     <Link href={href} className="btn border-transparent px-2 text-muted" title={title}>
       <Icon size={16} />
       <span className="hidden sm:inline">{children}</span>
+      {badge > 0 && (
+        <span className="-ml-1 rounded-full bg-danger px-1.5 py-0.5 text-xs font-semibold text-white sm:ml-0">{badge}</span>
+      )}
     </Link>
   );
 }
 
 /** Enlaces del encabezado según el tipo de cuenta (va dentro de <Suspense>). */
 export async function AccountNav() {
-  const { account } = await requireAccount();
+  const { supabase, account } = await requireAccount();
   const open = account.is_superadmin ? await countOpenRequests() : 0;
+  // Avisos de técnicos sin leer (RLS: solo los del dueño).
+  const fresh = account.is_superadmin
+    ? 0
+    : ((await supabase.from("field_reports").select("id", { count: "exact", head: true }).eq("status", "nuevo")).count ?? 0);
   return (
     <>
       <span
@@ -38,11 +58,8 @@ export async function AccountNav() {
           <NavLink href="/admin" title="Panel de la plataforma" icon={LayoutDashboard}>
             Panel
           </NavLink>
-          <NavLink href="/admin/solicitudes" title="Solicitudes por atender" icon={Inbox}>
+          <NavLink href="/admin/solicitudes" title="Solicitudes y contactos por atender" icon={Inbox} badge={open}>
             Solicitudes
-            {open > 0 && (
-              <span className="ml-1.5 rounded-full bg-danger px-1.5 py-0.5 text-xs font-semibold text-white">{open}</span>
-            )}
           </NavLink>
           <NavLink href="/admin/cuentas" title="Cuentas de clientes" icon={Users}>
             Cuentas
@@ -52,9 +69,16 @@ export async function AccountNav() {
           </NavLink>
         </>
       ) : (
-        <NavLink href="/admin" title="Mis QR" icon={QrCode}>
-          Mis QR
-        </NavLink>
+        <>
+          <NavLink href="/admin" title="Mis QR" icon={QrCode}>
+            Mis QR
+          </NavLink>
+          {(account.feat_feedback || fresh > 0) && (
+            <NavLink href="/admin/avisos" title="Avisos de los técnicos en terreno" icon={MessageSquareWarning} badge={fresh}>
+              Avisos
+            </NavLink>
+          )}
+        </>
       )}
       <NavLink href="/admin/cuenta" title="Mi cuenta: membresía, facturación, logo y contraseña" icon={CircleUserRound}>
         Mi cuenta

@@ -4,6 +4,7 @@ import { Brand } from "@/components/brand";
 import { issueHoldToken } from "@/lib/hold";
 import { getPublicQr, signPages } from "@/lib/public-qr";
 import { HoldGate } from "./hold-gate";
+import { ReportButton } from "./report-button";
 import { Viewer } from "./viewer";
 
 export const metadata: Metadata = {
@@ -39,7 +40,13 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
           <p className="truncate text-xs text-white/60">{version.body}</p>
         )}
       </div>
-      <Brand dark height={26} label={false} priority className="shrink-0" />
+      <div className="flex shrink-0 items-center gap-3">
+        {found.featFeedback && found.phase !== "espera" && version.kind !== "link" && <ReportButton slug={qr.slug} />}
+        {/* «Compartir Petrus QR»: el logo lleva a la página promocional con el QR de origen. */}
+        <a href={`/?ref=${qr.slug}`} title="¿Qué es Petrus QR?" target="_blank" rel="noopener">
+          <Brand dark height={26} label={false} priority />
+        </a>
+      </div>
     </header>
   );
 
@@ -85,7 +92,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
 function Message({ title, text, children }: { title: string; text?: string; children?: React.ReactNode }) {
   return (
     <main className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
-      <Brand dark height={56} label={false} priority className="mb-6" />
+      <Brand dark variant="powered" height={64} label={false} priority className="mb-6" />
       <h1 className="text-xl font-semibold">{title}</h1>
       {text && <p className="max-w-sm text-white/70">{text}</p>}
       {children}

@@ -15,6 +15,10 @@ export type PublicQr = {
   /** Estado de pago del dueño: "espera" = el visor hace esperar antes de mostrar. */
   phase: Phase;
   featSearch: boolean;
+  /** Retroalimentación de terreno: el técnico puede dejar avisos. */
+  featFeedback: boolean;
+  /** Solo servidor: nunca se pasa al navegador. */
+  ownerId: string;
 };
 
 /** Lee un QR por slug saltando RLS. Devuelve null si no existe. Solo servidor. */
@@ -32,7 +36,7 @@ export async function getPublicQr(slug: string): Promise<PublicQr | null> {
     qr.current_version_id
       ? db.from("qr_versions").select("*").eq("id", qr.current_version_id).maybeSingle()
       : Promise.resolve({ data: null }),
-    db.from("accounts").select("is_superadmin, paid_until, feat_search").eq("owner_id", qr.owner_id).maybeSingle(),
+    db.from("accounts").select("is_superadmin, paid_until, feat_search, feat_feedback").eq("owner_id", qr.owner_id).maybeSingle(),
   ]);
   const version = (versionRes.data as QrVersion | null) ?? null;
   // Sin fila de cuenta no se castiga al técnico: el QR impreso sigue funcionando.
@@ -42,6 +46,8 @@ export async function getPublicQr(slug: string): Promise<PublicQr | null> {
     version,
     phase: acc ? phaseOf(acc) : "al_dia",
     featSearch: acc ? acc.feat_search : true,
+    featFeedback: acc ? acc.feat_feedback : false,
+    ownerId: qr.owner_id,
   };
 }
 

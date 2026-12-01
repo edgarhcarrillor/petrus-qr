@@ -35,14 +35,29 @@ export const REQUEST_STATUS_LABEL: Record<QuoteRequest["status"], string> = {
   descartada: "Descartada",
 };
 
-/** Solicitudes que requieren acción del superadmin. Solo superadmin. */
+/** Solicitudes y contactos de la página promocional que requieren acción. Solo superadmin. */
 export async function countOpenRequests() {
-  const { count } = await createAdminClient()
-    .from("quote_requests")
-    .select("id", { count: "exact", head: true })
-    .eq("status", "pendiente");
-  return count ?? 0;
+  const db = createAdminClient();
+  const [quotes, leads] = await Promise.all([
+    db.from("quote_requests").select("id", { count: "exact", head: true }).eq("status", "pendiente"),
+    db.from("leads").select("id", { count: "exact", head: true }).eq("status", "nuevo"),
+  ]);
+  return (quotes.count ?? 0) + (leads.count ?? 0);
 }
+
+/** Interesado que dejó sus datos en la página promocional (/). */
+export type Lead = {
+  id: string;
+  name: string;
+  company: string | null;
+  email: string;
+  phone: string | null;
+  role: string | null;
+  message: string | null;
+  referrer: string | null;
+  status: "nuevo" | "contactado" | "descartado";
+  created_at: string;
+};
 
 export async function getRequest(id: string): Promise<QuoteRequest | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;

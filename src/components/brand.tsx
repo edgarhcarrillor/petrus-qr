@@ -1,12 +1,24 @@
 import Image from "next/image";
 
-/** Logo PetrusCore. `dark` = versión para fondos oscuros (visor). */
+/** Tamaño (px) de cada logo, para mantener la proporción. */
+const LOGOS = {
+  /** Encabezados: «Petrus Tech». */
+  main: { file: "petrustech", w: 812, h: 160 },
+  /** Pantallas de carga y espera: «Powered by Petrus Tech». */
+  powered: { file: "powered-petrustech", w: 746, h: 160 },
+} as const;
+
+/**
+ * Logo de Petrus Tech (dueña del producto Petrus QR).
+ * `dark` = versión clara para fondos oscuros (visor).
+ */
 export function Brand({
   className = "",
   dark = false,
   height = 32,
   label = true,
   priority = false,
+  variant = "main",
 }: {
   className?: string;
   dark?: boolean;
@@ -14,13 +26,15 @@ export function Brand({
   /** Muestra el sufijo "QR" al lado del logo. */
   label?: boolean;
   priority?: boolean;
+  variant?: keyof typeof LOGOS;
 }) {
+  const logo = LOGOS[variant];
   return (
     <div className={`flex items-center gap-2 ${className}`}>
       <Image
-        src={dark ? "/brand/petruscore-dark.png" : "/brand/petruscore.png"}
-        alt="PetrusCore"
-        width={Math.round((height * 741) / 160)}
+        src={`/brand/${logo.file}${dark ? "-dark" : ""}.png`}
+        alt={variant === "powered" ? "Powered by Petrus Tech" : "Petrus Tech"}
+        width={Math.round((height * logo.w) / logo.h)}
         height={height}
         priority={priority}
         className="w-auto select-none"

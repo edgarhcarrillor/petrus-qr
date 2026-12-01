@@ -78,3 +78,13 @@ export async function activateUpgrade(id: string): Promise<SimpleResult> {
   revalidatePath("/admin", "layout");
   return { ok: true, message: "Activado" };
 }
+
+/** Contacto de la página promocional: marcar como contactado o descartado. */
+export async function setLeadStatus(id: string, status: string): Promise<SimpleResult> {
+  await requireSuperadmin();
+  if (!["nuevo", "contactado", "descartado"].includes(status)) return { ok: false, error: "Estado inválido" };
+  const { error } = await createAdminClient().from("leads").update({ status }).eq("id", id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/admin", "layout");
+  return { ok: true };
+}

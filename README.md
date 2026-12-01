@@ -12,7 +12,10 @@ cuando quieras sin reimprimir el QR.
 |---|---|
 | `/q/<slug>` | **Va dentro del QR.** Registra el escaneo y redirige: a la URL si el contenido es un link, o al visor en cualquier otro caso. Respuesta 302 sin caché. |
 | `/v/<slug>` | Visor público (sin login). Planos con zoom, una página a la vez. Es el link que se comparte. |
+| `/v/<slug>/aviso` | POST: aviso de un técnico (retroalimentación de terreno, si la cuenta la tiene). Foto opcional al bucket privado. |
+| `/` | Página promocional + formulario de contacto (tabla `leads`). El logo del visor enlaza aquí con `?ref=<slug>` («Compartir Petrus QR»). |
 | `/admin` | Panel (requiere login): crear QR, publicar contenido, historial, estadísticas, descargar QR en PNG/SVG. |
+| `/admin/avisos` | Avisos de los técnicos: Nuevo → Leído → En reparación → Solucionado, con nota interna. |
 | `/login` | Acceso al panel. |
 
 ### Protección de planos (ver sí, descargar no)

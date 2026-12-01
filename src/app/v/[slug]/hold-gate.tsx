@@ -110,7 +110,7 @@ export function HoldGate({
 
   return (
     <main className="flex flex-1 flex-col items-center justify-center gap-5 p-6 text-center">
-      <Brand dark height={48} label={false} priority className="mb-2" />
+      <Brand dark variant="powered" height={56} label={false} priority className="mb-2" />
       <Hourglass size={32} className="text-amber-300" />
       <h1 className="max-w-md text-xl font-semibold">Este plano se abrirá en unos momentos</h1>
       <p className="max-w-md text-white/75">

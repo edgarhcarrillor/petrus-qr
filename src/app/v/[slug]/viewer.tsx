@@ -7,6 +7,7 @@ import type { Box } from "@/lib/plan-index";
 import type { SignedPage } from "@/lib/public-qr";
 import { Brand } from "@/components/brand";
 import { PlanSearch } from "./plan-search";
+import { publishViewer } from "./viewer-bus";
 
 type Focus = { page: number; box: Box; seq: number };
 
@@ -76,7 +77,7 @@ export function Viewer({
     document.addEventListener("dragstart", block);
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && ["s", "p"].includes(e.key.toLowerCase())) e.preventDefault();
-      if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+      if (["INPUT", "TEXTAREA"].includes((e.target as HTMLElement)?.tagName)) return;
       if (e.key === "ArrowRight") setIndex((i) => Math.min(total - 1, i + 1));
       if (e.key === "ArrowLeft") setIndex((i) => Math.max(0, i - 1));
     };
@@ -87,6 +88,12 @@ export function Viewer({
       document.removeEventListener("keydown", onKey);
     };
   }, [total]);
+
+  // El botón «Reportar» lee en qué hoja está el técnico.
+  useEffect(() => {
+    const p = pages[index];
+    if (p) publishViewer({ page: p.name || (total > 1 ? `Hoja ${index + 1} de ${total}` : undefined) });
+  }, [index, pages, total]);
 
   // Precarga la página siguiente para que el cambio sea instantáneo.
   useEffect(() => {
@@ -223,7 +230,7 @@ export function Viewer({
           ready ? "opacity-0" : "opacity-100"
         }`}
       >
-        <Brand dark height={64} label={false} priority className="animate-[splash-in_600ms_ease-out]" />
+        <Brand dark variant="powered" height={72} label={false} priority className="animate-[splash-in_600ms_ease-out]" />
         <span className={`text-sm text-white/60 transition-opacity ${minDone && !loaded ? "opacity-100" : "opacity-0"}`}>
           Cargando plano…
         </span>

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, List, Search, Table2, X } from "lucide-react";
 import type { Box, SearchHit, SearchResult, SearchRow } from "@/lib/plan-index";
 import type { SignedPage } from "@/lib/public-qr";
+import { publishViewer } from "./viewer-bus";
 
 type Mode = "idle" | "open" | "nav";
 
@@ -48,6 +49,7 @@ export function PlanSearch({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Error al buscar");
       setResult(data as SearchResult);
+      publishViewer({ marquilla: (data as SearchResult).q });
       setCurrent(null);
       setMode("open");
     } catch (err) {
@@ -78,6 +80,7 @@ export function PlanSearch({
     setCurrent(null);
     setMode("idle");
     setError(null);
+    publishViewer({ marquilla: undefined });
     onClear();
   }
 
