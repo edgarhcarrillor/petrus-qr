@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Camera, CheckCircle2, MessageSquareWarning, X } from "lucide-react";
+import { Camera, CheckCircle2, Image as ImageIcon, MessageSquareWarning, X } from "lucide-react";
 import { REPORT_CATEGORY, REPORT_PHOTO_MAX_BYTES, type ReportCategory } from "@/lib/reports";
 import { readViewer } from "./viewer-bus";
 
@@ -46,6 +46,7 @@ function ReportDialog({ slug, onClose }: { slug: string; onClose: () => void }) 
     }
   });
   const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -72,7 +73,6 @@ function ReportDialog({ slug, onClose }: { slug: string; onClose: () => void }) 
     if (!category) return setError("Elige el tipo de aviso");
     const fd = new FormData(e.currentTarget);
     fd.set("category", category);
-    fd.delete("photo_input");
     if (photo) fd.set("photo", photo.blob, "foto.jpg");
     setBusy(true);
     setError(null);
@@ -145,17 +145,31 @@ function ReportDialog({ slug, onClose }: { slug: string; onClose: () => void }) 
               )}
             </fieldset>
 
-            <div className="field">
-              <label htmlFor="r-marquilla">Marquilla o tag (opcional)</label>
-              <input
-                id="r-marquilla"
-                name="marquilla"
-                defaultValue={ctx.marquilla ?? ""}
-                maxLength={40}
-                autoCapitalize="characters"
-                autoCorrect="off"
-                placeholder="ej. Q1, 503"
-              />
+            <div className="grid grid-cols-2 gap-2">
+              <div className="field">
+                <label htmlFor="r-serial">N° de serie del tablero</label>
+                <input
+                  id="r-serial"
+                  name="board_serial"
+                  maxLength={60}
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="Placa del tablero"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="r-marquilla">Marquilla o tag</label>
+                <input
+                  id="r-marquilla"
+                  name="marquilla"
+                  defaultValue={ctx.marquilla ?? ""}
+                  maxLength={40}
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  placeholder="ej. Q1, 503"
+                />
+              </div>
             </div>
 
             <div className="field">
@@ -172,15 +186,29 @@ function ReportDialog({ slug, onClose }: { slug: string; onClose: () => void }) 
             </div>
 
             <div>
+              {/* Dos entradas: una abre directo la cámara y la otra la galería del teléfono. */}
               <input
-                ref={fileRef}
+                ref={cameraRef}
                 type="file"
-                name="photo_input"
                 accept="image/*"
                 capture="environment"
                 className="hidden"
-                onChange={(e) => pickPhoto(e.target.files?.[0])}
+                onChange={(e) => {
+                  pickPhoto(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
               />
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  pickPhoto(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+              <p className="mb-1.5 text-sm font-medium">Foto de la falla (opcional)</p>
               {photo ? (
                 <div className="flex items-center gap-3">
                   {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local */}
@@ -190,9 +218,14 @@ function ReportDialog({ slug, onClose }: { slug: string; onClose: () => void }) 
                   </button>
                 </div>
               ) : (
-                <button type="button" onClick={() => fileRef.current?.click()} className="btn w-full">
-                  <Camera size={16} /> Agregar foto (opcional)
-                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => cameraRef.current?.click()} className="btn">
+                    <Camera size={16} /> Tomar foto
+                  </button>
+                  <button type="button" onClick={() => fileRef.current?.click()} className="btn">
+                    <ImageIcon size={16} /> Galería
+                  </button>
+                </div>
               )}
             </div>
 

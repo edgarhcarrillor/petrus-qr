@@ -57,6 +57,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/v/[slug]/av
   }
 
   const marquilla = text("marquilla", 40).toUpperCase() || null;
+  const boardSerial = text("board_serial", 60).toUpperCase() || null;
   const pageLabel = text("page_label", 120) || null;
   const reporterName = text("reporter_name", 80) || null;
   const reporterPhone = text("reporter_phone", 40) || null;
@@ -68,6 +69,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/v/[slug]/av
       owner_id: found.ownerId,
       version_id: found.version?.id ?? null,
       category,
+      board_serial: boardSerial,
       marquilla,
       page_label: pageLabel,
       message,
@@ -91,6 +93,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/v/[slug]/av
   await notifyOwner(db, found.ownerId, {
     qrTitle: found.qr.title,
     category: REPORT_CATEGORY_LABEL[category],
+    boardSerial,
     marquilla,
     pageLabel,
     message,
@@ -108,6 +111,7 @@ async function notifyOwner(
   r: {
     qrTitle: string;
     category: string;
+    boardSerial: string | null;
     marquilla: string | null;
     pageLabel: string | null;
     message: string;
@@ -125,6 +129,7 @@ async function notifyOwner(
     ["Plano", r.qrTitle],
     ["Tipo", r.category],
   ];
+  if (r.boardSerial) rows.push(["N° de serie del tablero", r.boardSerial]);
   if (r.marquilla) rows.push(["Marquilla", r.marquilla]);
   if (r.pageLabel) rows.push(["Hoja", r.pageLabel]);
   rows.push(["Detalle", r.message]);

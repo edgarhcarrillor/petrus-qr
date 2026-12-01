@@ -65,7 +65,8 @@ export function EditAccountForm({ account: a }: { account: Account }) {
       {a.status === "activa" && (
         <label className="field sm:max-w-56">
           <span>Pagado hasta (corrección manual)</span>
-          <input name="paid_until" type="date" defaultValue={a.paid_until ?? ""} required />
+          <input name="paid_until" type="date" defaultValue={a.paid_until ?? ""} />
+          <span className="text-xs font-normal text-muted">Vacío = sin vencimiento.</span>
         </label>
       )}
       <label className="field">

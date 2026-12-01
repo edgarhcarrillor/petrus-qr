@@ -122,6 +122,11 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
                 <div className="flex flex-wrap items-center gap-2">
                   {r.status === "nuevo" && <span className="size-2 rounded-full bg-danger" title="Nuevo" />}
                   <span className="rounded-full bg-bg px-2 py-0.5 text-xs font-medium">{REPORT_CATEGORY_LABEL[r.category]}</span>
+                  {r.board_serial && (
+                    <span className="rounded-md border border-line px-1.5 py-0.5 font-mono text-xs" title="N° de serie del tablero">
+                      S/N {r.board_serial}
+                    </span>
+                  )}
                   {r.marquilla && <span className="font-mono text-sm font-bold">{r.marquilla}</span>}
                   <span className="text-sm text-muted">· {fecha(r.created_at)}</span>
                   {tab === "todos" && <span className="text-xs text-muted">· {REPORT_STATUS_LABEL[r.status]}</span>}

@@ -9,6 +9,7 @@ export type FieldReport = {
   owner_id: string;
   version_id: string | null;
   category: ReportCategory;
+  board_serial: string | null;
   marquilla: string | null;
   page_label: string | null;
   message: string;

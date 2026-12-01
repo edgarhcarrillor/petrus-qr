@@ -222,8 +222,8 @@ export async function updateAccount(ownerId: string, _prev: SimpleResult | null,
   const db = createAdminClient();
   const { data: acc } = await db.from("accounts").select("status").eq("owner_id", ownerId).maybeSingle();
   if (!acc) return { ok: false, error: "Cuenta no encontrada" };
+  // Cuenta activa con la fecha vacía = sin vencimiento (ej. cuentas internas ilimitadas).
   const active = acc.status === "activa";
-  if (active && !paidUntil) return { ok: false, error: "Indica hasta cuándo está pagada" };
 
   const { error } = await db
     .from("accounts")
