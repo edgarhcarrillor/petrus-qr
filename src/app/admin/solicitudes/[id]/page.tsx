@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireSuperadmin } from "@/lib/account";
 import { fecha } from "@/lib/format";
-import { clp, termOf } from "@/lib/pricing";
+import { clp, TERM_LABEL } from "@/lib/pricing";
 import { getRequest, REQUEST_STATUS_LABEL } from "@/lib/requests";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { RequestActions } from "./request-actions";
@@ -34,7 +34,6 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
     const { data } = await createAdminClient().from("accounts").select("company").eq("owner_id", r.owner_id).maybeSingle();
     company = data?.company ?? company;
   }
-  const term = termOf(r.term_months);
 
   const rows: [string, React.ReactNode][] =
     r.kind === "nueva"
@@ -47,7 +46,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
           ["RUT", r.billing_rut],
           ["Paquete", r.summary],
           ["Precio de lista", `${clp(r.monthly_clp)} al mes`],
-          ["Plazo", term ? `${term.label}${term.discountPct ? ` (−${term.discountPct}%)` : ""}` : `${r.term_months} meses`],
+          ["Plazo", `${TERM_LABEL[r.term_months] ?? `${r.term_months} meses`}${r.discount_pct ? ` (−${r.discount_pct}%)` : ""}`],
           ["Total a pagar", `${clp(r.total_clp)} + IVA`],
           ["Ajuste de planos", r.adjust_service ? "Quiere cotizarlo" : "No"],
           ["Comentarios", r.message],

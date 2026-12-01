@@ -11,6 +11,7 @@ import { formatRut, isValidRut } from "@/lib/rut";
 import { CONTACT_EMAIL } from "@/lib/billing";
 import { appUrl, emailLayout, sendEmail } from "@/lib/email";
 import { clp } from "@/lib/pricing";
+import { getPricing } from "@/lib/pricing-store";
 import { upgradeOffer, type UpgradeTarget } from "@/lib/upgrades";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -325,7 +326,7 @@ export async function updateMyAccount(_prev: ActionResult | null, formData: Form
  */
 export async function requestUpgrade(target: UpgradeTarget): Promise<ActionResult> {
   const { user, account } = await requireAccount();
-  const offer = upgradeOffer(account, target);
+  const offer = upgradeOffer(account, await getPricing(), target);
   if (!offer.ok) return { ok: false, error: offer.reason };
 
   const db = createAdminClient();

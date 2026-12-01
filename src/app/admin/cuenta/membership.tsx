@@ -1,7 +1,7 @@
 import { Check, Minus } from "lucide-react";
 import type { AccountState } from "@/lib/account";
 import { CONTACT_EMAIL, fechaCorta, packageLabel, PHASE_LABEL, todayCL } from "@/lib/billing";
-import { clp, FEATURES, quote, remainingMonths, termOf, TIERS } from "@/lib/pricing";
+import { clp, features, quote, remainingMonths, TERM_LABEL, type Pricing } from "@/lib/pricing";
 import { currentSelection, selfServiceReason, upgradeOffer, type UpgradeTarget } from "@/lib/upgrades";
 import { UpgradeButton } from "./upgrade-button";
 
@@ -10,23 +10,25 @@ const ON = { logo: "feat_logo", search: "feat_search", feedback: "feat_feedback"
 /** Paquete del cliente: lo incluido, lo que puede contratar (prorrateado) y más planos. */
 export function Membership({
   account: a,
+  pricing,
   used,
   openRequest,
 }: {
   account: AccountState;
+  pricing: Pricing;
   used: number;
   openRequest: { summary: string; total_clp: number } | null;
 }) {
   const today = todayCL();
   const unlimited = a.max_qr >= 10000;
-  const term = termOf(a.term_months);
-  const blocked = selfServiceReason(a, today);
+  const term = TERM_LABEL[a.term_months] ? { label: TERM_LABEL[a.term_months] } : null;
+  const blocked = selfServiceReason(a, pricing, today);
   const canBuy = !blocked && !openRequest;
   const months = a.paid_until ? remainingMonths(a.paid_until, today) : 0;
-  const listMonthly = quote(currentSelection(a))?.monthly ?? null;
+  const listMonthly = quote(pricing, currentSelection(a))?.monthly ?? null;
 
   const offerProps = (target: UpgradeTarget) => {
-    const o = upgradeOffer(a, target, today);
+    const o = upgradeOffer(a, pricing, target, today);
     if (!o.ok) return null;
     return {
       target,
@@ -41,7 +43,7 @@ export function Membership({
     };
   };
 
-  const biggerTiers = TIERS.filter((t) => t.maxQr > a.max_qr).slice(0, 2);
+  const biggerTiers = pricing.tiers.filter((t) => t.maxQr > a.max_qr).slice(0, 2);
 
   return (
     <section className="card overflow-hidden">
@@ -89,7 +91,7 @@ export function Membership({
       <div className="border-t border-line">
         <h3 className="px-5 pt-4 text-sm font-semibold">Funciones</h3>
         <ul className="divide-y divide-line">
-          {FEATURES.map((f) => {
+          {features(pricing).map((f) => {
             const has = a[ON[f.key]];
             const offer = !has && canBuy ? offerProps({ feature: f.key }) : null;
             return (

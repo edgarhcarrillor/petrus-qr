@@ -2,7 +2,8 @@
 
 import { CONTACT_EMAIL } from "@/lib/billing";
 import { appUrl, emailLayout, sendEmail } from "@/lib/email";
-import { clp, describe, FEATURES, quote, type FeatureKey } from "@/lib/pricing";
+import { clp, describe, FEATURE_INFO, quote, type FeatureKey } from "@/lib/pricing";
+import { getPricing } from "@/lib/pricing-store";
 import { formatRut, isValidRut } from "@/lib/rut";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -19,12 +20,12 @@ function text(fd: FormData, name: string, max: number) {
  * lo que mande el navegador solo sirve para saber qué eligió.
  */
 export async function submitQuote(_prev: QuoteResult | null, fd: FormData): Promise<QuoteResult> {
-  const features = Object.fromEntries(FEATURES.map((f) => [f.key, fd.get(`f_${f.key}`) === "on"])) as Record<
+  const features = Object.fromEntries(FEATURE_INFO.map((f) => [f.key, fd.get(`f_${f.key}`) === "on"])) as Record<
     FeatureKey,
     boolean
   >;
   const sel = { maxQr: Number(fd.get("max_qr")), features, termMonths: Number(fd.get("term")) };
-  const q = quote(sel);
+  const q = quote(await getPricing(), sel);
   if (!q) return { ok: false, error: "Elige un paquete válido" };
 
   // Campo trampa: los humanos no lo ven; los bots lo llenan.

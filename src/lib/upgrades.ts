@@ -6,7 +6,7 @@
  * las vuelve a calcular al registrar la solicitud.
  */
 import { todayCL } from "@/lib/billing";
-import { FEATURES, prorate, quote, remainingMonths, tierPrice, type FeatureKey, type Selection } from "@/lib/pricing";
+import { features, prorate, quote, remainingMonths, tierPrice, type FeatureKey, type Pricing, type Selection } from "@/lib/pricing";
 
 export type UpgradeAccount = {
   is_superadmin: boolean;
@@ -34,35 +34,35 @@ export function currentSelection(a: UpgradeAccount): Selection {
 }
 
 /** ¿Se puede contratar por la página? (paquete de catálogo, activo, con periodo vigente) */
-export function selfServiceReason(a: UpgradeAccount, today = todayCL()): string | null {
+export function selfServiceReason(a: UpgradeAccount, p: Pricing, today = todayCL()): string | null {
   if (a.is_superadmin || a.status !== "activa") return "No disponible para esta cuenta";
-  if (tierPrice(a.max_qr) === null) return "Tu paquete es a medida: escríbenos para cambiarlo";
+  if (tierPrice(p, a.max_qr) === null) return "Tu paquete es a medida: escríbenos para cambiarlo";
   if (!a.paid_until) return "Tu cuenta no tiene periodo pagado: escríbenos";
   if (remainingMonths(a.paid_until, today) === 0) return "Tu periodo terminó: renueva primero";
   return null;
 }
 
-export function upgradeOffer(a: UpgradeAccount, target: UpgradeTarget, today = todayCL()): UpgradeOffer {
-  const blocked = selfServiceReason(a, today);
+export function upgradeOffer(a: UpgradeAccount, p: Pricing, target: UpgradeTarget, today = todayCL()): UpgradeOffer {
+  const blocked = selfServiceReason(a, p, today);
   if (blocked) return { ok: false, reason: blocked };
 
   const cur = currentSelection(a);
   const next: Selection = { ...cur, features: { ...cur.features } };
   let summary: string;
   if ("feature" in target) {
-    const f = FEATURES.find((x) => x.key === target.feature);
+    const f = features(p).find((x) => x.key === target.feature);
     if (!f) return { ok: false, reason: "Función desconocida" };
     if (cur.features[f.key]) return { ok: false, reason: "Ya la tienes" };
     next.features[f.key] = true;
     summary = `Agregar ${f.name.toLowerCase()}`;
   } else {
-    if (tierPrice(target.maxQr) === null || target.maxQr <= cur.maxQr) return { ok: false, reason: "Paquete inválido" };
+    if (tierPrice(p, target.maxQr) === null || target.maxQr <= cur.maxQr) return { ok: false, reason: "Paquete inválido" };
     next.maxQr = target.maxQr;
     summary = `Ampliar a hasta ${target.maxQr} planos`;
   }
 
-  const before = quote(cur)!.monthly;
-  const after = quote(next)!.monthly;
+  const before = quote(p, cur)!.monthly;
+  const after = quote(p, next)!.monthly;
   const months = remainingMonths(a.paid_until!, today);
   return {
     ok: true,

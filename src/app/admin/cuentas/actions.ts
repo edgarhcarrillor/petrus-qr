@@ -6,6 +6,7 @@ import { requireSuperadmin } from "@/lib/account";
 import { addMonths, fechaCorta, renewal, todayCL } from "@/lib/billing";
 import { appUrl, emailLayout, sendEmail } from "@/lib/email";
 import { termOf } from "@/lib/pricing";
+import { getPricing } from "@/lib/pricing-store";
 import { getRequest } from "@/lib/requests";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -46,8 +47,8 @@ function features(fd: FormData) {
   };
 }
 
-function term(fd: FormData) {
-  const t = termOf(Number(fd.get("term_months")));
+async function term(fd: FormData) {
+  const t = termOf(await getPricing(), Number(fd.get("term_months")));
   return t ? { term_months: t.months, discount_pct: t.discountPct } : null;
 }
 
@@ -84,7 +85,7 @@ export async function createAccount(_prev: CredentialsResult | null, fd: FormDat
   const email = text(fd, "email", 200).toLowerCase();
   const company = text(fd, "company", 120);
   const maxQr = int(fd, "max_qr", 1, 10000);
-  const t = term(fd);
+  const t = await term(fd);
   const activeNow = fd.get("activate") === "now";
   const start = date(fd, "start") ?? todayCL();
   const amountRaw = text(fd, "amount", 20);
@@ -210,7 +211,7 @@ export async function updateAccount(ownerId: string, _prev: SimpleResult | null,
   if (!UUID_RE.test(ownerId)) return { ok: false, error: "Cuenta inválida" };
   const company = text(fd, "company", 120);
   const maxQr = int(fd, "max_qr", 1, 10000);
-  const t = term(fd);
+  const t = await term(fd);
   const paidUntilRaw = text(fd, "paid_until", 10);
   const paidUntil = date(fd, "paid_until");
   if (!company) return { ok: false, error: "Falta el nombre de la empresa" };

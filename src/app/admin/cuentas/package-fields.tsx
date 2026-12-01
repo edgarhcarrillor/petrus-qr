@@ -1,4 +1,4 @@
-import { FEATURES, TERMS, TIERS } from "@/lib/pricing";
+import { DEFAULT_PRICING, FEATURE_INFO, TERM_LABEL, TERM_MONTHS } from "@/lib/pricing";
 
 const FEATURE_FIELD = { logo: "feat_logo", search: "feat_search", feedback: "feat_feedback" } as const;
 
@@ -26,7 +26,7 @@ export function PackageFields({
           <span>Planos incluidos (máximo de QR)</span>
           <input name="max_qr" type="number" min={1} max={10000} defaultValue={maxQr} required list="package-sizes" />
           <datalist id="package-sizes">
-            {TIERS.map((t) => (
+            {DEFAULT_PRICING.tiers.map((t) => (
               <option key={t.maxQr} value={t.maxQr} />
             ))}
           </datalist>
@@ -34,9 +34,9 @@ export function PackageFields({
         <label className="field">
           <span>Plazo</span>
           <select name="term_months" defaultValue={termMonths}>
-            {TERMS.map((t) => (
-              <option key={t.months} value={t.months}>
-                {t.label} {t.discountPct ? `(−${t.discountPct}%)` : ""}
+            {TERM_MONTHS.map((m) => (
+              <option key={m} value={m}>
+                {TERM_LABEL[m]}
               </option>
             ))}
           </select>
@@ -44,8 +44,8 @@ export function PackageFields({
       </div>
       <fieldset className="flex flex-col gap-2 text-sm">
         <legend className="mb-1 font-medium">Incluye</legend>
-        {FEATURES.map((f) => (
-          <Check key={f.key} name={FEATURE_FIELD[f.key]} checked={on[f.key]} label={`${f.name} (+${f.pct}%)`} />
+        {FEATURE_INFO.map((f) => (
+          <Check key={f.key} name={FEATURE_FIELD[f.key]} checked={on[f.key]} label={f.name} />
         ))}
         <Check name="adjust_service" checked={adjustService} label="Petrus ajusta los planos (servicio aparte)" />
       </fieldset>

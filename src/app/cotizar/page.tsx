@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Brand } from "@/components/brand";
 import { SiteFooter } from "@/components/site-footer";
+import { getPricing } from "@/lib/pricing-store";
 import { QuoteBuilder } from "./quote-builder";
 
 export const metadata: Metadata = {
@@ -10,6 +11,10 @@ export const metadata: Metadata = {
   description: "Planos interactivos con QR para tableros y gabinetes. Arma tu paquete de Petrus QR.",
   robots: { index: true, follow: true },
 };
+
+async function Builder() {
+  return <QuoteBuilder pricing={await getPricing()} />;
+}
 
 export default function CotizarPage() {
   return (
@@ -34,7 +39,7 @@ export default function CotizarPage() {
           </p>
         </div>
         <Suspense fallback={<p className="text-muted">Cargando…</p>}>
-          <QuoteBuilder />
+          <Builder />
         </Suspense>
       </main>
       <SiteFooter />

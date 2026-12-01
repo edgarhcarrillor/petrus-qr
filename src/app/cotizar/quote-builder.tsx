@@ -4,8 +4,9 @@ import { useActionState, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CircleCheck } from "lucide-react";
 import { CONTACT_EMAIL } from "@/lib/billing";
+import { RutInput } from "@/components/rut-input";
 import { submitKeepingValues } from "@/lib/forms";
-import { clp, FEATURED_TIER, FEATURES, quote, TERMS, TIERS, type FeatureKey } from "@/lib/pricing";
+import { clp, features as featureList, quote, terms, type FeatureKey, type Pricing } from "@/lib/pricing";
 import { submitQuote } from "./actions";
 
 const choice = (on: boolean) =>
@@ -13,15 +14,18 @@ const choice = (on: boolean) =>
     on ? "border-brand bg-brand/5" : "border-line bg-surface hover:border-brand/40"
   }`;
 
-export function QuoteBuilder() {
+export function QuoteBuilder({ pricing }: { pricing: Pricing }) {
+  const FEATURES = featureList(pricing);
+  const TERMS = terms(pricing);
+  const TIERS = pricing.tiers;
   const ref = useSearchParams().get("ref") ?? "";
-  const [maxQr, setMaxQr] = useState<number>(FEATURED_TIER);
+  const [maxQr, setMaxQr] = useState<number>(pricing.featuredTier);
   const [term, setTerm] = useState<number>(12);
   const [features, setFeatures] = useState<Record<FeatureKey, boolean>>({ logo: true, search: true, feedback: true });
   const [billingType, setBillingType] = useState<"empresa" | "persona">("empresa");
   const [result, action, pending] = useActionState(submitQuote, null);
 
-  const q = quote({ maxQr, features, termMonths: term })!;
+  const q = quote(pricing, { maxQr, features, termMonths: term })!;
 
   if (result?.ok) {
     return (
@@ -58,7 +62,7 @@ export function QuoteBuilder() {
                 onClick={() => setMaxQr(t.maxQr)}
                 className={choice(maxQr === t.maxQr)}
               >
-                <span className="block text-xs text-muted">Hasta</span>
+                <span className="block text-xs text-muted">{t.maxQr === 1 ? "Solo" : "Hasta"}</span>
                 <span className="block text-2xl font-bold leading-tight">{t.maxQr}</span>
                 <span className="mt-2 block text-sm font-semibold">
                   {clp(t.monthly)}
@@ -67,11 +71,11 @@ export function QuoteBuilder() {
               </button>
             ))}
             <a
-              href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("Petrus QR: más de 100 planos")}`}
+              href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(`Petrus QR: más de ${TIERS[TIERS.length - 1].maxQr} planos`)}`}
               className="flex flex-1 basis-28 flex-col justify-center rounded-2xl border-2 border-dashed border-line p-3.5"
             >
               <span className="block text-xs text-muted">Más de</span>
-              <span className="block text-2xl font-bold leading-tight">100</span>
+              <span className="block text-2xl font-bold leading-tight">{TIERS[TIERS.length - 1].maxQr}</span>
               <span className="mt-2 block text-sm font-semibold text-brand">A medida</span>
             </a>
           </div>
@@ -176,7 +180,7 @@ export function QuoteBuilder() {
               <span>
                 RUT <span className="font-normal text-muted">(opcional)</span>
               </span>
-              <input name="billing_rut" maxLength={12} placeholder="76.123.456-7" />
+              <RutInput name="billing_rut" />
             </label>
             <label className="field sm:col-span-2">
               <span>
@@ -197,7 +201,7 @@ export function QuoteBuilder() {
         <h2 className="font-semibold">Tu paquete</h2>
         <div className="flex flex-col gap-2 text-sm">
           <div className="flex justify-between gap-3">
-            <span>Hasta {maxQr} planos</span>
+            <span>{maxQr === 1 ? "1 plano" : `Hasta ${maxQr} planos`}</span>
             <span>{clp(q.base)}</span>
           </div>
           {FEATURES.filter((f) => features[f.key]).map((f) => (

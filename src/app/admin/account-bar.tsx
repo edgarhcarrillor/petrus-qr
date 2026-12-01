@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Building2, CircleUserRound, Inbox, LayoutDashboard, QrCode, Users } from "lucide-react";
+import { Building2, CircleUserRound, Inbox, LayoutDashboard, QrCode, Tags, Users } from "lucide-react";
 import { requireAccount } from "@/lib/account";
 import { countOpenRequests } from "@/lib/requests";
 import {
@@ -46,6 +46,9 @@ export async function AccountNav() {
           </NavLink>
           <NavLink href="/admin/cuentas" title="Cuentas de clientes" icon={Users}>
             Cuentas
+          </NavLink>
+          <NavLink href="/admin/precios" title="Precios de los paquetes" icon={Tags}>
+            Precios
           </NavLink>
         </>
       ) : (

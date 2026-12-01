@@ -16,7 +16,7 @@ import {
 } from "@/lib/billing";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { PhaseBadge } from "../phase-badge";
-import { clp, termOf } from "@/lib/pricing";
+import { clp, TERM_LABEL } from "@/lib/pricing";
 import { ActivateForm, EditAccountForm, PaymentForm, ResetPasswordButton } from "./forms";
 
 export const metadata = { title: "Cuenta" };
@@ -68,7 +68,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const owed = monthsOwed(a, today);
   const nextTerm = renewal(a.paid_until, a.term_months, today);
   const pending = a.status === "pendiente";
-  const term = termOf(a.term_months);
+  const term = TERM_LABEL[a.term_months] ? { label: TERM_LABEL[a.term_months] } : null;
   const quoted = quoteRes.data?.[0]?.total_clp ?? null;
 
   return (

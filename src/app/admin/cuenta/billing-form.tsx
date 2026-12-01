@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { RutInput } from "@/components/rut-input";
 import { submitKeepingValues } from "@/lib/forms";
 import type { BillingInfo } from "@/lib/account";
 import { updateMyAccount } from "../actions";
@@ -54,7 +55,7 @@ export function BillingForm({ account: a }: { account: BillingInfo }) {
           <span>
             RUT {!company && <span className="font-normal text-muted">(opcional)</span>}
           </span>
-          <input name="billing_rut" defaultValue={a.billing_rut ?? ""} maxLength={12} placeholder="76.123.456-7" required={company} />
+          <RutInput name="billing_rut" defaultValue={a.billing_rut ?? ""} required={company} />
         </label>
         {company && (
           <label className="field sm:col-span-2">

@@ -7,6 +7,7 @@ import { getOwnerLogo } from "@/lib/brand";
 import { BillingForm } from "./billing-form";
 import { LogoForm } from "./logo-form";
 import { Membership } from "./membership";
+import { getPricing } from "@/lib/pricing-store";
 
 export const metadata = { title: "Mi cuenta" };
 
@@ -41,15 +42,16 @@ async function Content() {
     return <div className="flex flex-col gap-6">{access}</div>;
   }
 
-  const [{ count }, logo, openReq] = await Promise.all([
+  const [{ count }, logo, openReq, pricing] = await Promise.all([
     supabase.from("qr_codes").select("id", { count: "exact", head: true }),
     a.feat_logo ? getOwnerLogo(supabase, user.id) : Promise.resolve(null),
     supabase.from("quote_requests").select("summary, total_clp").eq("status", "pendiente").limit(1),
+    getPricing(),
   ]);
 
   return (
     <div className="flex flex-col gap-6">
-      <Membership account={a} used={count ?? 0} openRequest={openReq.data?.[0] ?? null} />
+      <Membership account={a} pricing={pricing} used={count ?? 0} openRequest={openReq.data?.[0] ?? null} />
 
       <section className="card p-5">
         <h2 className="mb-1 font-semibold">Contacto y facturación</h2>
