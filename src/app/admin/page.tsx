@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { FileText, Image as ImageIcon, Link2, Plus, Type } from "lucide-react";
+import { FileText, FileUp, Image as ImageIcon, Link2, Plus, Type } from "lucide-react";
 import { requireAccount } from "@/lib/account";
 import { requireUser } from "@/lib/auth";
 import { KIND_LABEL, type ContentKind } from "@/lib/constants";
@@ -66,9 +66,14 @@ async function Home() {
             {account.company} · {unlimited ? `${used} planos` : `${used} de ${account.max_qr} planos`}
           </p>
         </div>
-        <Link href="/admin/nuevo" className="btn btn-primary">
-          <Plus size={16} /> Nuevo QR
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/tableros/importar" className="btn" title="Cargar muchos tableros desde un CSV">
+            <FileUp size={16} /> Importar CSV
+          </Link>
+          <Link href="/admin/nuevo" className="btn btn-primary">
+            <Plus size={16} /> Nuevo QR
+          </Link>
+        </div>
       </div>
       <QrList />
     </>

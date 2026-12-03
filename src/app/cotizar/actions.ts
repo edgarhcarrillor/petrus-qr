@@ -68,6 +68,7 @@ export async function submitQuote(_prev: QuoteResult | null, fd: FormData): Prom
       feat_logo: features.logo,
       feat_search: features.search,
       feat_feedback: features.feedback,
+      feat_jobs: features.jobs,
       adjust_service: adjust,
       term_months: sel.termMonths,
       discount_pct: q.term.discountPct,

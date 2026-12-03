@@ -5,7 +5,7 @@ import { clp, features, quote, remainingMonths, TERM_LABEL, type Pricing } from 
 import { currentSelection, selfServiceReason, upgradeOffer, type UpgradeTarget } from "@/lib/upgrades";
 import { UpgradeButton } from "./upgrade-button";
 
-const ON = { logo: "feat_logo", search: "feat_search", feedback: "feat_feedback" } as const;
+const ON = { logo: "feat_logo", search: "feat_search", feedback: "feat_feedback", jobs: "feat_jobs" } as const;
 
 /** Paquete del cliente: lo incluido, lo que puede contratar (prorrateado) y más planos. */
 export function Membership({

@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Brand } from "@/components/brand";
 import { issueHoldToken } from "@/lib/hold";
-import { getPublicQr, signPages } from "@/lib/public-qr";
+import { getPublicQr, pendingJobs, signPages } from "@/lib/public-qr";
+import { isJobLevel } from "@/lib/jobs";
+import { fechaCorta } from "@/lib/billing";
+import { JobBanner } from "./job-banner";
 import { HoldGate } from "./hold-gate";
 import { ReportButton } from "./report-button";
 import { Viewer } from "./viewer";
@@ -41,7 +44,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
         )}
       </div>
       <div className="flex shrink-0 items-center gap-3">
-        {found.featFeedback && found.phase !== "espera" && version.kind !== "link" && <ReportButton slug={qr.slug} />}
+        {found.featFeedback && found.phase !== "espera" && version.kind !== "link" && <ReportButton slug={qr.slug} boardSerial={found.board.serial} />}
         {/* «Compartir Petrus QR»: el logo lleva a la página promocional con el QR de origen. */}
         <a href={`/?ref=${qr.slug}`} title="¿Qué es Petrus QR?" target="_blank" rel="noopener">
           <Brand dark height={26} label={false} priority />
@@ -49,6 +52,23 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
       </div>
     </header>
   );
+
+  // Trabajos de mantenimiento pendientes en este tablero (franja verde).
+  const jobs = (await pendingJobs(found)).filter((j) => isJobLevel(j.level));
+  const boardLabel = [found.board.serial, found.board.location].filter(Boolean).join(" · ") || null;
+  const banner = jobs.length ? (
+    <JobBanner
+      slug={qr.slug}
+      board={boardLabel}
+      jobs={jobs.map((j) => ({
+        id: j.id,
+        level: j.level as "menor" | "medio" | "mayor",
+        instructions: j.instructions,
+        checklist: j.checklist,
+        created: fechaCorta(j.created_at.slice(0, 10)),
+      }))}
+    />
+  ) : null;
 
   // Cuenta del dueño con pago pendiente hace más de 30 días: espera de 2:30.
   if (found.phase === "espera") {
@@ -69,6 +89,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
     return (
       <>
         {header}
+        {banner}
         <main className="flex-1 overflow-y-auto bg-bg text-fg">
           <article className="mx-auto max-w-2xl whitespace-pre-wrap p-6 text-base leading-relaxed">
             {version.body}
@@ -84,6 +105,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
   return (
     <>
       {header}
+      {banner}
       <Viewer pages={pages} title={qr.title} slug={qr.slug} searchable={version.kind === "pdf" && version.searchable && found.featSearch} />
     </>
   );

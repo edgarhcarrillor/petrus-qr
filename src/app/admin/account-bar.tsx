@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Building2, CircleUserRound, Inbox, LayoutDashboard, MessageSquareWarning, QrCode, Tags, Users } from "lucide-react";
+import { Building2, CircleUserRound, Inbox, LayoutDashboard, MessageSquareWarning, QrCode, Tags, Users, Wrench } from "lucide-react";
 import { requireAccount } from "@/lib/account";
 import { firstName } from "@/lib/account-code";
 import { countOpenRequests } from "@/lib/requests";
@@ -83,6 +83,11 @@ export async function AccountNav() {
           {(account.feat_feedback || fresh > 0) && (
             <NavLink href="/admin/avisos" title="Avisos de los técnicos en terreno" icon={MessageSquareWarning} badge={fresh}>
               Avisos
+            </NavLink>
+          )}
+          {account.feat_jobs && (
+            <NavLink href="/admin/trabajos" title="Trabajos de mantenimiento por tablero" icon={Wrench}>
+              Trabajos
             </NavLink>
           )}
         </>

@@ -16,6 +16,7 @@ cuando quieras sin reimprimir el QR.
 | `/` | Página promocional + formulario de contacto (tabla `leads`). El logo del visor enlaza aquí con `?ref=<slug>` («Compartir Petrus QR»). |
 | `/admin` | Panel (requiere login): crear QR, publicar contenido, historial, estadísticas, descargar QR en PNG/SVG. |
 | `/admin/avisos` | Avisos de los técnicos: Nuevo → Leído → En reparación → Solucionado. «Solucionado» exige qué se hizo y quién; todo queda en el historial. |
+| `/admin/trabajos` | Trabajos de mantenimiento por tablero (menor / medio / mayor). El técnico los cierra en el visor (`POST /v/<slug>/trabajo`) con fotos de antes y después. Tiempo de atención según horario (24 h, diurno, nocturno). Exporta los no realizados a CSV. |
 | `/cuenta/correo` | Confirma el cambio de correo de acceso (enlace firmado de 24 h enviado al correo nuevo). |
 | `/login` | Acceso al panel. |
 

@@ -44,6 +44,7 @@ function features(fd: FormData) {
     feat_search: fd.get("feat_search") === "on",
     feat_logo: fd.get("feat_logo") === "on",
     feat_feedback: fd.get("feat_feedback") === "on",
+    feat_jobs: fd.get("feat_jobs") === "on",
     adjust_service: fd.get("adjust_service") === "on",
   };
 }

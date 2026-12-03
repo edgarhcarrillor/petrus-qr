@@ -17,6 +17,10 @@ export type PublicQr = {
   featSearch: boolean;
   /** Retroalimentación de terreno: el técnico puede dejar avisos. */
   featFeedback: boolean;
+  /** Trabajos de mantenimiento: el técnico ve y cierra los pendientes del tablero. */
+  featJobs: boolean;
+  /** Datos del tablero (si se cargaron en la configuración del QR). */
+  board: { serial: string | null; location: string | null };
   /** Solo servidor: nunca se pasa al navegador. */
   ownerId: string;
 };
@@ -27,7 +31,7 @@ export async function getPublicQr(slug: string): Promise<PublicQr | null> {
   const db = createAdminClient();
   const { data: qr } = await db
     .from("qr_codes")
-    .select("id, slug, title, is_active, current_version_id, owner_id, search_enabled, feedback_enabled")
+    .select("id, slug, title, is_active, current_version_id, owner_id, search_enabled, feedback_enabled, board_serial, board_location")
     .eq("slug", slug)
     .maybeSingle();
   if (!qr) return null;
@@ -36,7 +40,7 @@ export async function getPublicQr(slug: string): Promise<PublicQr | null> {
     qr.current_version_id
       ? db.from("qr_versions").select("*").eq("id", qr.current_version_id).maybeSingle()
       : Promise.resolve({ data: null }),
-    db.from("accounts").select("is_superadmin, paid_until, feat_search, feat_feedback").eq("owner_id", qr.owner_id).maybeSingle(),
+    db.from("accounts").select("is_superadmin, paid_until, feat_search, feat_feedback, feat_jobs").eq("owner_id", qr.owner_id).maybeSingle(),
   ]);
   const version = (versionRes.data as QrVersion | null) ?? null;
   // Sin fila de cuenta no se castiga al técnico: el QR impreso sigue funcionando.
@@ -48,6 +52,8 @@ export async function getPublicQr(slug: string): Promise<PublicQr | null> {
     // Paquete de la cuenta Y el interruptor de este QR.
     featSearch: (acc ? acc.feat_search : true) && qr.search_enabled !== false,
     featFeedback: (acc ? acc.feat_feedback : false) && qr.feedback_enabled !== false,
+    featJobs: acc ? !!acc.feat_jobs : false,
+    board: { serial: qr.board_serial ?? null, location: qr.board_location ?? null },
     ownerId: qr.owner_id,
   };
 }
@@ -108,4 +114,25 @@ export async function searchPlan(slug: string, q: string, holdToken?: string | n
   } catch {
     return null;
   }
+}
+
+export type PublicJob = {
+  id: string;
+  level: string;
+  instructions: string | null;
+  checklist: string[];
+  created_at: string;
+};
+
+/** Trabajos pendientes de este tablero (del dueño actual del QR). Solo servidor. */
+export async function pendingJobs(found: PublicQr): Promise<PublicJob[]> {
+  if (!found.featJobs || found.phase === "espera") return [];
+  const { data } = await createAdminClient()
+    .from("work_orders")
+    .select("id, level, instructions, checklist, created_at")
+    .eq("qr_id", found.qr.id)
+    .eq("owner_id", found.ownerId)
+    .eq("status", "pendiente")
+    .order("created_at");
+  return (data ?? []) as PublicJob[];
 }

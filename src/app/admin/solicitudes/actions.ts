@@ -45,6 +45,7 @@ export async function activateUpgrade(id: string): Promise<SimpleResult> {
       feat_logo: req.feat_logo,
       feat_search: req.feat_search,
       feat_feedback: req.feat_feedback,
+      feat_jobs: req.feat_jobs,
     })
     .eq("owner_id", req.owner_id);
   if (error) return { ok: false, error: error.message };

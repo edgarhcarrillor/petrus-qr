@@ -9,6 +9,8 @@ export function Settings({
   title,
   description,
   clientLabel,
+  boardSerial,
+  boardLocation,
   showLogo,
   hasLogo,
   featLogo,
@@ -23,6 +25,8 @@ export function Settings({
   title: string;
   description: string | null;
   clientLabel: string | null;
+  boardSerial: string | null;
+  boardLocation: string | null;
   showLogo: boolean;
   hasLogo: boolean;
   featLogo: boolean;
@@ -57,6 +61,16 @@ export function Settings({
           <span>Cliente / instalación</span>
           <input name="client_label" defaultValue={clientLabel ?? ""} maxLength={80} placeholder="Ej: Minera Norte — Planta 2" />
         </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="field">
+            <span>N° de serie del tablero</span>
+            <input name="board_serial" defaultValue={boardSerial ?? ""} maxLength={60} placeholder="Ej: 2651" autoCapitalize="characters" />
+          </label>
+          <label className="field">
+            <span>Ubicación</span>
+            <input name="board_location" defaultValue={boardLocation ?? ""} maxLength={160} placeholder="Ej: Sala eléctrica, piso 3" />
+          </label>
+        </div>
         <label className="field">
           <span>Descripción interna</span>
           <textarea name="description" defaultValue={description ?? ""} rows={2} maxLength={1000} />

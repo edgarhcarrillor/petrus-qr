@@ -9,6 +9,9 @@ export type QrCode = {
   client_label: string | null;
   is_active: boolean;
   show_logo: boolean;
+  /** Tablero: N° de serie y ubicación (migración 0012). */
+  board_serial: string | null;
+  board_location: string | null;
   /** Buscador de marquillas encendido en este QR (si el paquete lo incluye). */
   search_enabled: boolean;
   /** «Reportar» encendido en este QR (si el paquete incluye retroalimentación). */

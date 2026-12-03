@@ -71,6 +71,7 @@ export function NewAccountForm({ today, request: r }: { today: string; request: 
         featLogo={r?.feat_logo ?? true}
         featSearch={r?.feat_search ?? true}
         featFeedback={r?.feat_feedback ?? false}
+        featJobs={r?.feat_jobs ?? false}
         adjustService={r?.adjust_service ?? false}
         termMonths={r?.term_months ?? 12}
       />

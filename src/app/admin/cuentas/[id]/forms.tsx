@@ -59,6 +59,7 @@ export function EditAccountForm({ account: a }: { account: Account }) {
         featSearch={a.feat_search}
         featLogo={a.feat_logo}
         featFeedback={a.feat_feedback}
+        featJobs={a.feat_jobs}
         adjustService={a.adjust_service}
         termMonths={a.term_months}
       />

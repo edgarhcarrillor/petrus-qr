@@ -90,6 +90,8 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
             <VersionList qrId={qr.id} currentId={qr.current_version_id} versions={versions} />
           </div>
           <Settings qrId={qr.id} title={qr.title} description={qr.description} clientLabel={qr.client_label}
+            boardSerial={qr.board_serial}
+            boardLocation={qr.board_location}
             showLogo={qr.show_logo}
             hasLogo={!!logo}
             featLogo={account.feat_logo}

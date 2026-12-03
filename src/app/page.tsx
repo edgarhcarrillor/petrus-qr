@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import {
   BellRing,
   Building2,
-  Eye,
+  ClipboardCheck,
   FileUp,
   Printer,
   QrCode,
@@ -64,9 +64,9 @@ const FEATURES = [
     text: "Una suscripción para todos los planos que administras, ordenados por cliente o instalación.",
   },
   {
-    icon: Eye,
-    title: "Sabes cuándo se usa",
-    text: "Cuántas veces se escaneó cada QR e historial de versiones de cada plano.",
+    icon: ClipboardCheck,
+    title: "Mantenciones por tablero",
+    text: "Asigna mantenimiento menor, medio o mayor. El técnico lo cierra en el QR con fotos de antes y después, y ves cuánto tardó.",
   },
 ];
 

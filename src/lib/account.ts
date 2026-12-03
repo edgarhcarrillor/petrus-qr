@@ -15,6 +15,8 @@ export type Account = {
   feat_logo: boolean;
   adjust_service: boolean;
   feat_feedback: boolean;
+  /** Trabajos de mantenimiento (migración 0012). */
+  feat_jobs: boolean;
   /** 'pendiente' = creada, esperando el pago (no entra ni edita). */
   status: "pendiente" | "activa";
   term_months: number;
@@ -73,6 +75,7 @@ export async function requireAccount() {
     feat_logo: false,
     adjust_service: false,
     feat_feedback: false,
+    feat_jobs: false,
     status: "pendiente",
     term_months: 12,
     discount_pct: 0,

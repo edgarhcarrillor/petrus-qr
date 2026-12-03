@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, CheckCircle2, Image as ImageIcon, MessageSquareWarning, X } from "lucide-react";
 import { REPORT_CATEGORY, REPORT_PHOTO_MAX_BYTES, type ReportCategory } from "@/lib/reports";
+import { shrinkImage } from "@/lib/shrink-image";
 import { readViewer } from "./viewer-bus";
 
 const NAME_KEY = "petrus-qr:tecnico";
@@ -12,7 +13,7 @@ const NAME_KEY = "petrus-qr:tecnico";
  * del plano (retroalimentación de terreno). Llega con la marquilla buscada y
  * la hoja que estaba mirando. La foto se reduce en el teléfono antes de subir.
  */
-export function ReportButton({ slug }: { slug: string }) {
+export function ReportButton({ slug, boardSerial }: { slug: string; boardSerial?: string | null }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -24,12 +25,12 @@ export function ReportButton({ slug }: { slug: string }) {
         <MessageSquareWarning size={15} />
         Reportar
       </button>
-      {open && <ReportDialog slug={slug} onClose={() => setOpen(false)} />}
+      {open && <ReportDialog slug={slug} boardSerial={boardSerial ?? null} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function ReportDialog({ slug, onClose }: { slug: string; onClose: () => void }) {
+function ReportDialog({ slug, boardSerial, onClose }: { slug: string; boardSerial: string | null; onClose: () => void }) {
   const [ctx] = useState(readViewer);
   const [category, setCategory] = useState<ReportCategory | null>(null);
   const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
@@ -60,7 +61,7 @@ function ReportDialog({ slug, onClose }: { slug: string; onClose: () => void }) 
     if (!file) return;
     setError(null);
     try {
-      const blob = await shrink(file);
+      const blob = await shrinkImage(file);
       if (blob.size > REPORT_PHOTO_MAX_BYTES) throw new Error();
       setPhoto({ blob, url: URL.createObjectURL(blob) });
     } catch {
@@ -151,6 +152,7 @@ function ReportDialog({ slug, onClose }: { slug: string; onClose: () => void }) 
                 <input
                   id="r-serial"
                   name="board_serial"
+                  defaultValue={boardSerial ?? ""}
                   maxLength={60}
                   autoCapitalize="characters"
                   autoCorrect="off"
@@ -260,19 +262,5 @@ function ReportDialog({ slug, onClose }: { slug: string; onClose: () => void }) 
         )}
       </div>
     </div>
-  );
-}
-
-/** Reduce la foto a máx. 1600 px y la pasa a JPEG (las fotos de teléfono pesan varios MB). */
-async function shrink(file: File): Promise<Blob> {
-  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bmp.width * scale);
-  canvas.height = Math.round(bmp.height * scale);
-  canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-  bmp.close();
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob"))), "image/jpeg", 0.8),
   );
 }

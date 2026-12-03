@@ -21,7 +21,7 @@ export function QuoteBuilder({ pricing }: { pricing: Pricing }) {
   const ref = useSearchParams().get("ref") ?? "";
   const [maxQr, setMaxQr] = useState<number>(pricing.featuredTier);
   const [term, setTerm] = useState<number>(12);
-  const [features, setFeatures] = useState<Record<FeatureKey, boolean>>({ logo: true, search: true, feedback: true });
+  const [features, setFeatures] = useState<Record<FeatureKey, boolean>>({ logo: true, search: true, feedback: true, jobs: false });
   const [billingType, setBillingType] = useState<"empresa" | "persona">("empresa");
   const [result, action, pending] = useActionState(submitQuote, null);
 

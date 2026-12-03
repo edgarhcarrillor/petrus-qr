@@ -15,6 +15,7 @@ export type UpgradeAccount = {
   feat_logo: boolean;
   feat_search: boolean;
   feat_feedback: boolean;
+  feat_jobs: boolean;
   paid_until: string | null;
   discount_pct: number;
 };
@@ -28,7 +29,7 @@ export type UpgradeOffer =
 export function currentSelection(a: UpgradeAccount): Selection {
   return {
     maxQr: a.max_qr,
-    features: { logo: a.feat_logo, search: a.feat_search, feedback: a.feat_feedback },
+    features: { logo: a.feat_logo, search: a.feat_search, feedback: a.feat_feedback, jobs: a.feat_jobs },
     termMonths: 1, // solo se usa el precio de lista mensual
   };
 }

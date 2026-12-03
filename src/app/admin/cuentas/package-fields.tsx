@@ -1,6 +1,6 @@
 import { DEFAULT_PRICING, FEATURE_INFO, TERM_LABEL, TERM_MONTHS } from "@/lib/pricing";
 
-const FEATURE_FIELD = { logo: "feat_logo", search: "feat_search", feedback: "feat_feedback" } as const;
+const FEATURE_FIELD = { logo: "feat_logo", search: "feat_search", feedback: "feat_feedback", jobs: "feat_jobs" } as const;
 
 /** Campos comunes del paquete: planos, funciones incluidas y plazo. */
 export function PackageFields({
@@ -8,6 +8,7 @@ export function PackageFields({
   featSearch = true,
   featLogo = true,
   featFeedback = false,
+  featJobs = false,
   adjustService = false,
   termMonths = 12,
 }: {
@@ -15,10 +16,11 @@ export function PackageFields({
   featSearch?: boolean;
   featLogo?: boolean;
   featFeedback?: boolean;
+  featJobs?: boolean;
   adjustService?: boolean;
   termMonths?: number;
 }) {
-  const on = { logo: featLogo, search: featSearch, feedback: featFeedback };
+  const on = { logo: featLogo, search: featSearch, feedback: featFeedback, jobs: featJobs };
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">

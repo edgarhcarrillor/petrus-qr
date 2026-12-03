@@ -10,6 +10,7 @@ export type QuoteRequest = {
   feat_logo: boolean;
   feat_search: boolean;
   feat_feedback: boolean;
+  feat_jobs: boolean;
   adjust_service: boolean;
   term_months: number;
   discount_pct: number;

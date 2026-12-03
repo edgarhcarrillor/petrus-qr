@@ -9,7 +9,7 @@
  */
 import { addMonths, todayCL } from "@/lib/billing";
 
-export type FeatureKey = "logo" | "search" | "feedback";
+export type FeatureKey = "logo" | "search" | "feedback" | "jobs";
 export const TERM_MONTHS = [1, 12, 36, 60] as const;
 export type TermMonths = (typeof TERM_MONTHS)[number];
 
@@ -33,7 +33,7 @@ export const DEFAULT_PRICING: Pricing = {
     { maxQr: 100, monthly: 165_000 },
   ],
   featuredTier: 20,
-  featurePct: { logo: 10, search: 20, feedback: 20 },
+  featurePct: { logo: 10, search: 20, feedback: 20, jobs: 25 },
   termDiscount: { 1: 0, 12: 15, 36: 20, 60: 25 },
 };
 
@@ -48,6 +48,11 @@ export const FEATURE_INFO: { key: FeatureKey; name: string; detail: string }[] =
     key: "feedback",
     name: "Retroalimentación de terreno",
     detail: "Los técnicos reportan problemas por marquilla y te llegan al panel con su estado.",
+  },
+  {
+    key: "jobs",
+    name: "Trabajos de mantenimiento",
+    detail: "Asignas mantenciones por tablero; el técnico las cierra en el QR con fotos de antes y después.",
   },
 ];
 
@@ -75,7 +80,9 @@ export function parsePricing(v: unknown): Pricing | null {
   tiers.sort((a, b) => a.maxQr - b.maxQr);
   const featurePct = {} as Record<FeatureKey, number>;
   for (const f of FEATURE_INFO) {
-    const p = int(o.featurePct?.[f.key], 0, 500);
+    // Una función nueva aún no está en el catálogo guardado: usa su % por defecto.
+    const raw = o.featurePct?.[f.key];
+    const p = raw === undefined ? DEFAULT_PRICING.featurePct[f.key] : int(raw, 0, 500);
     if (p === null) return null;
     featurePct[f.key] = p;
   }
@@ -153,5 +160,6 @@ export function describe(sel: Selection) {
   if (sel.features.logo) parts.push("logo");
   if (sel.features.search) parts.push("buscador de marquillas");
   if (sel.features.feedback) parts.push("retroalimentación de terreno");
+  if (sel.features.jobs) parts.push("trabajos de mantenimiento");
   return `${parts.join(" + ")} · ${TERM_LABEL[sel.termMonths] ?? `${sel.termMonths} meses`}`;
 }
