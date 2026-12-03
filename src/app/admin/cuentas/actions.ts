@@ -9,6 +9,7 @@ import { termOf } from "@/lib/pricing";
 import { getPricing } from "@/lib/pricing-store";
 import { getRequest } from "@/lib/requests";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { applyEmailChange } from "@/lib/email-change";
 
 /** password null = cuenta creada pendiente de pago (aún sin acceso). */
 export type CredentialsResult =
@@ -305,4 +306,20 @@ export async function resetPassword(ownerId: string, _prev: CredentialsResult | 
   await db.from("accounts").update({ must_change_password: true }).eq("owner_id", ownerId);
   revalidatePath(`/admin/cuentas/${ownerId}`);
   return { ok: true, email: data.user.email ?? "", password, ownerId };
+}
+
+/**
+ * Cambia el correo de acceso de una cuenta (ej. el cliente la pasa a otra
+ * persona). La cuenta, su código PQ-…, sus QR y avisos no cambian.
+ */
+export async function changeLoginEmail(ownerId: string, _prev: SimpleResult | null, fd: FormData): Promise<SimpleResult> {
+  await requireSuperadmin();
+  if (!UUID_RE.test(ownerId)) return { ok: false, error: "Cuenta inválida" };
+  const { data: acc } = await createAdminClient().from("accounts").select("is_superadmin").eq("owner_id", ownerId).maybeSingle();
+  if (!acc || acc.is_superadmin) return { ok: false, error: "Cuenta no encontrada" };
+  const r = await applyEmailChange(ownerId, text(fd, "new_email", 200));
+  if (!r.ok) return r;
+  revalidatePath("/admin/cuentas");
+  revalidatePath(`/admin/cuentas/${ownerId}`);
+  return { ok: true, message: "Correo actualizado. Se avisó al correo anterior y al nuevo" };
 }

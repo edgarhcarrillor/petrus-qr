@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { KeyRound } from "lucide-react";
 import { requireAccount } from "@/lib/account";
+import { accountCode, firstName } from "@/lib/account-code";
+import { EmailChangeForm, NameForm } from "./identity-forms";
 import { CONTACT_EMAIL } from "@/lib/billing";
 import { getOwnerLogo } from "@/lib/brand";
 import { BillingForm } from "./billing-form";
@@ -25,16 +27,31 @@ export default function CuentaPage() {
 async function Content() {
   const { supabase, user, account: a } = await requireAccount();
 
+  const name = firstName(a.contact_name);
   const access = (
-    <section className="card p-5">
-      <h2 className="mb-3 font-semibold">Acceso</h2>
+    <section className="card flex flex-col gap-4 p-5">
+      <div>
+        <p className="text-xl font-semibold">{name ? `Hola, ${name}` : "Hola"}</p>
+        {!name && <p className="text-sm text-muted">Escribe tu nombre para que te saludemos.</p>}
+      </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+        <dt className="text-muted">Código de cuenta</dt>
+        <dd>
+          <span className="font-mono font-semibold">{accountCode(a.account_no)}</span>
+          <span className="ml-2 text-xs text-muted">no cambia aunque cambie el correo</span>
+        </dd>
+        <dt className="text-muted">Empresa</dt>
+        <dd>{a.company}</dd>
         <dt className="text-muted">Correo de acceso</dt>
-        <dd className="break-all">{user.email}</dd>
+        <dd className="break-all font-medium">{user.email}</dd>
       </dl>
-      <Link href="/admin/clave" className="btn mt-4">
-        <KeyRound size={15} /> Cambiar contraseña
-      </Link>
+      <NameForm current={a.contact_name} />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Link href="/admin/clave" className="btn">
+          <KeyRound size={15} /> Cambiar contraseña
+        </Link>
+        {!a.is_superadmin && <EmailChangeForm />}
+      </div>
     </section>
   );
 
@@ -51,6 +68,8 @@ async function Content() {
 
   return (
     <div className="flex flex-col gap-6">
+      {access}
+
       <Membership account={a} pricing={pricing} used={count ?? 0} openRequest={openReq.data?.[0] ?? null} />
 
       <section className="card p-5">
@@ -82,8 +101,6 @@ async function Content() {
           </>
         )}
       </section>
-
-      {access}
     </div>
   );
 }

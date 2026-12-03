@@ -8,6 +8,10 @@ import type { QrCode, QrVersion } from "@/lib/types";
 import { ContentEditor } from "./content-editor";
 import { QrCard } from "./qr-card";
 import { Settings } from "./settings";
+import { TransferCard } from "./transfer-card";
+import { accountCode } from "@/lib/account-code";
+import { fechaCorta } from "@/lib/billing";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { VersionList } from "./version-list";
 
 export const metadata = { title: "QR" };
@@ -31,13 +35,29 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
   const { supabase, user, account } = await requireAccount();
 
   const since = daysAgoIso(30);
-  const [qrRes, versionsRes, totalRes, monthRes, logo] = await Promise.all([
+  const [qrRes, versionsRes, totalRes, monthRes, logo, transferRes] = await Promise.all([
     supabase.from("qr_codes").select("*").eq("id", id).maybeSingle(),
     supabase.from("qr_versions").select("*").eq("qr_id", id).order("created_at", { ascending: false }),
     supabase.from("qr_scans").select("id", { count: "exact", head: true }).eq("qr_id", id),
     supabase.from("qr_scans").select("id", { count: "exact", head: true }).eq("qr_id", id).gte("scanned_at", since),
     account.feat_logo ? getOwnerLogo(supabase, user.id) : Promise.resolve(null),
+    supabase.from("qr_transfers").select("id, to_owner, created_at").eq("qr_id", id).eq("status", "pendiente").maybeSingle(),
   ]);
+  // Transferencia pendiente: nombre y código de la cuenta destino (la eligió el dueño).
+  let pendingTransfer = null;
+  if (transferRes.data) {
+    const { data: to } = await createAdminClient()
+      .from("accounts")
+      .select("company, account_no")
+      .eq("owner_id", transferRes.data.to_owner)
+      .maybeSingle();
+    pendingTransfer = {
+      id: transferRes.data.id,
+      company: to?.company ?? "otra cuenta",
+      code: accountCode(to?.account_no),
+      since: fechaCorta(transferRes.data.created_at.slice(0, 10)),
+    };
+  }
   const qr = qrRes.data as QrCode | null;
   if (!qr) notFound();
   const versions = (versionsRes.data ?? []) as QrVersion[];
@@ -73,9 +93,16 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
             showLogo={qr.show_logo}
             hasLogo={!!logo}
             featLogo={account.feat_logo}
+            featSearch={account.feat_search}
+            featFeedback={account.feat_feedback}
+            searchEnabled={qr.search_enabled ?? true}
+            feedbackEnabled={qr.feedback_enabled ?? true}
             readOnly={!account.editable}
             isActive={qr.is_active}
           />
+          {!account.is_superadmin && (
+            <TransferCard qrId={qr.id} title={qr.title} pending={pendingTransfer} readOnly={!account.editable} />
+          )}
         </div>
       </div>
     </div>

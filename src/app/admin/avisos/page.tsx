@@ -5,7 +5,7 @@ import { requireAccount } from "@/lib/account";
 import { BUCKET } from "@/lib/constants";
 import { fecha } from "@/lib/format";
 import { REPORT_CATEGORY_LABEL, REPORT_STATUS_LABEL, type FieldReport } from "@/lib/reports";
-import { ReportActions } from "./report-actions";
+import { ReportActions, type ReportEvent } from "./report-actions";
 
 export const metadata = { title: "Avisos de terreno" };
 
@@ -52,6 +52,19 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
   const { data, error } = await query;
   if (error) return <p className="text-danger">Error al cargar: {error.message}</p>;
   const rows = (data ?? []) as Row[];
+
+  // Historial de cada aviso (quién cambió el estado, cuándo y qué se hizo).
+  const events = new Map<string, ReportEvent[]>();
+  if (rows.length) {
+    const { data: ev } = await supabase
+      .from("field_report_events")
+      .select("id, report_id, status, note, done_by, actor_email, created_at")
+      .in("report_id", rows.map((r) => r.id))
+      .order("created_at");
+    for (const e of ev ?? []) {
+      events.set(e.report_id, [...(events.get(e.report_id) ?? []), { ...e, when: fecha(e.created_at) } as ReportEvent]);
+    }
+  }
 
   // Fotos: URLs firmadas con la sesión del dueño (la foto está en su carpeta).
   const paths = rows.flatMap((r) => (r.photo_path ? [r.photo_path] : []));
@@ -138,7 +151,10 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
                       {r.qr.title}
                     </Link>
                   ) : (
-                    <span className="text-muted">Plano eliminado</span>
+                    <span>
+                      <span className="font-medium">{r.qr_title ?? "Plano"}</span>{" "}
+                      <span className="rounded bg-bg px-1.5 py-0.5 text-xs text-muted">QR eliminado</span>
+                    </span>
                   )}
                   {r.qr?.client_label && <span className="text-muted"> · {r.qr.client_label}</span>}
                   {r.page_label && (
@@ -166,7 +182,14 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
                   </p>
                 )}
 
-                <ReportActions id={r.id} status={r.status} note={r.owner_note} readOnly={!account.editable} />
+                {r.owner_note && !events.get(r.id)?.length && <p className="text-sm text-muted">Nota: {r.owner_note}</p>}
+                <ReportActions
+                  id={r.id}
+                  status={r.status}
+                  readOnly={!account.editable}
+                  events={events.get(r.id) ?? []}
+                  myName={account.contact_name}
+                />
               </div>
             </li>
           ))}

@@ -9,6 +9,10 @@ export type QrCode = {
   client_label: string | null;
   is_active: boolean;
   show_logo: boolean;
+  /** Buscador de marquillas encendido en este QR (si el paquete lo incluye). */
+  search_enabled: boolean;
+  /** «Reportar» encendido en este QR (si el paquete incluye retroalimentación). */
+  feedback_enabled: boolean;
   current_version_id: string | null;
   created_at: string;
   updated_at: string;

@@ -15,7 +15,8 @@ cuando quieras sin reimprimir el QR.
 | `/v/<slug>/aviso` | POST: aviso de un técnico (retroalimentación de terreno, si la cuenta la tiene). Foto opcional al bucket privado. |
 | `/` | Página promocional + formulario de contacto (tabla `leads`). El logo del visor enlaza aquí con `?ref=<slug>` («Compartir Petrus QR»). |
 | `/admin` | Panel (requiere login): crear QR, publicar contenido, historial, estadísticas, descargar QR en PNG/SVG. |
-| `/admin/avisos` | Avisos de los técnicos: Nuevo → Leído → En reparación → Solucionado, con nota interna. |
+| `/admin/avisos` | Avisos de los técnicos: Nuevo → Leído → En reparación → Solucionado. «Solucionado» exige qué se hizo y quién; todo queda en el historial. |
+| `/cuenta/correo` | Confirma el cambio de correo de acceso (enlace firmado de 24 h enviado al correo nuevo). |
 | `/login` | Acceso al panel. |
 
 ### Protección de planos (ver sí, descargar no)

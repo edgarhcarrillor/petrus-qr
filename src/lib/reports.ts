@@ -5,7 +5,10 @@ export type ReportCategory = "falla" | "dano" | "plano" | "otro";
 
 export type FieldReport = {
   id: string;
-  qr_id: string;
+  /** null si el QR se borró (el aviso se conserva). */
+  qr_id: string | null;
+  /** Nombre del plano al dejar el aviso (se muestra si el QR ya no existe). */
+  qr_title: string | null;
   owner_id: string;
   version_id: string | null;
   category: ReportCategory;

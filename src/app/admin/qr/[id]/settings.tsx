@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { deleteQr, setQrActive, updateQrMeta } from "../../actions";
 
 export function Settings({
@@ -11,6 +12,10 @@ export function Settings({
   showLogo,
   hasLogo,
   featLogo,
+  featSearch,
+  featFeedback,
+  searchEnabled,
+  feedbackEnabled,
   readOnly,
   isActive,
 }: {
@@ -21,11 +26,16 @@ export function Settings({
   showLogo: boolean;
   hasLogo: boolean;
   featLogo: boolean;
+  featSearch: boolean;
+  featFeedback: boolean;
+  searchEnabled: boolean;
+  feedbackEnabled: boolean;
   readOnly: boolean;
   isActive: boolean;
 }) {
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [ask, setAsk] = useState<"pause" | "activate" | "delete" | null>(null);
 
   return (
     <div className="card flex flex-col gap-5 p-5">
@@ -61,6 +71,29 @@ export function Settings({
             </span>
           </span>
         </label>}
+        {!featSearch && <input type="hidden" name="search_enabled" value={searchEnabled ? "on" : ""} />}
+        {featSearch && (
+          <label className="flex items-start gap-3 text-sm">
+            <input name="search_enabled" type="checkbox" defaultChecked={searchEnabled} className="mt-0.5 size-4 accent-brand" />
+            <span>
+              <span className="font-medium">Buscador de marquillas</span>
+              <span className="block text-muted">
+                El técnico busca una marquilla y el plano lo lleva a ella. Solo funciona en PDF marcados como plano
+                eléctrico al publicarlos.
+              </span>
+            </span>
+          </label>
+        )}
+        {!featFeedback && <input type="hidden" name="feedback_enabled" value={feedbackEnabled ? "on" : ""} />}
+        {featFeedback && (
+          <label className="flex items-start gap-3 text-sm">
+            <input name="feedback_enabled" type="checkbox" defaultChecked={feedbackEnabled} className="mt-0.5 size-4 accent-brand" />
+            <span>
+              <span className="font-medium">Retroalimentación de terreno</span>
+              <span className="block text-muted">Muestra el botón «Reportar» para que los técnicos dejen avisos.</span>
+            </span>
+          </label>
+        )}
         {msg && <p className={`text-sm ${msg.ok ? "text-ok" : "text-danger"}`}>{msg.text}</p>}
         <button className="btn self-start" disabled={pending || readOnly}>
           Guardar
@@ -74,25 +107,65 @@ export function Settings({
             {isActive ? "Muestra su contenido al escanearlo." : "Al escanearlo dice «no disponible»."}
           </p>
         </div>
-        <button className="btn" disabled={pending || readOnly} onClick={() => start(async () => void (await setQrActive(qrId, !isActive)))}>
+        <button className="btn" disabled={pending || readOnly} onClick={() => setAsk(isActive ? "pause" : "activate")}>
           {isActive ? "Pausar" : "Activar"}
         </button>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
         <p className="text-xs text-muted">Borrar elimina el QR, su historial y archivos. Los QR impresos dejarán de funcionar.</p>
-        <button
-          className="btn btn-danger"
-          disabled={pending}
-          onClick={() => {
-            if (confirm(`¿Borrar «${title}» para siempre? Los QR impresos dejarán de funcionar.`)) {
-              start(() => deleteQr(qrId));
-            }
-          }}
-        >
+        <button className="btn btn-danger" disabled={pending} onClick={() => setAsk("delete")}>
           Borrar QR
         </button>
       </div>
+
+      {ask === "pause" && (
+        <ConfirmDialog
+          title={`¿Pausar «${title}»?`}
+          confirmLabel="Sí, pausar"
+          pending={pending}
+          onCancel={() => setAsk(null)}
+          onConfirm={() => start(async () => { await setQrActive(qrId, false); setAsk(null); })}
+        >
+          <p>
+            <strong className="text-fg">Nadie podrá ver el contenido</strong> mientras esté pausado: quien escanee el QR
+            impreso o abra un enlace compartido verá «No disponible».
+          </p>
+          <p>No se borra nada. Puedes volver a activarlo cuando quieras.</p>
+        </ConfirmDialog>
+      )}
+      {ask === "activate" && (
+        <ConfirmDialog
+          title={`¿Activar «${title}»?`}
+          confirmLabel="Sí, activar"
+          pending={pending}
+          onCancel={() => setAsk(null)}
+          onConfirm={() => start(async () => { await setQrActive(qrId, true); setAsk(null); })}
+        >
+          <p>Quien escanee el QR volverá a ver el contenido publicado de inmediato.</p>
+        </ConfirmDialog>
+      )}
+      {ask === "delete" && (
+        <ConfirmDialog
+          title={`¿Borrar «${title}» para siempre?`}
+          confirmLabel="Borrar definitivamente"
+          danger
+          typeToConfirm={title}
+          pending={pending}
+          onCancel={() => setAsk(null)}
+          onConfirm={() => start(() => deleteQr(qrId))}
+        >
+          <p>
+            <strong className="text-fg">Esto no se puede deshacer.</strong> Se eliminan el QR, todas sus versiones y
+            archivos de planos, y sus estadísticas de escaneo. Los avisos de terreno, con sus fotos e historial, se
+            conservan en «Avisos».
+          </p>
+          <p>
+            <strong className="text-fg">Los QR impresos dejarán de funcionar</strong> y no se pueden recuperar. Si solo
+            quieres ocultarlo por un tiempo, usa «Pausar».
+          </p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

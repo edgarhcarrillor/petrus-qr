@@ -27,7 +27,7 @@ export async function getPublicQr(slug: string): Promise<PublicQr | null> {
   const db = createAdminClient();
   const { data: qr } = await db
     .from("qr_codes")
-    .select("id, slug, title, is_active, current_version_id, owner_id")
+    .select("id, slug, title, is_active, current_version_id, owner_id, search_enabled, feedback_enabled")
     .eq("slug", slug)
     .maybeSingle();
   if (!qr) return null;
@@ -45,8 +45,9 @@ export async function getPublicQr(slug: string): Promise<PublicQr | null> {
     qr: { id: qr.id, slug: qr.slug, title: qr.title, is_active: qr.is_active },
     version,
     phase: acc ? phaseOf(acc) : "al_dia",
-    featSearch: acc ? acc.feat_search : true,
-    featFeedback: acc ? acc.feat_feedback : false,
+    // Paquete de la cuenta Y el interruptor de este QR.
+    featSearch: (acc ? acc.feat_search : true) && qr.search_enabled !== false,
+    featFeedback: (acc ? acc.feat_feedback : false) && qr.feedback_enabled !== false,
     ownerId: qr.owner_id,
   };
 }

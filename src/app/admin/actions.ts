@@ -13,6 +13,8 @@ import { appUrl, emailLayout, sendEmail } from "@/lib/email";
 import { clp } from "@/lib/pricing";
 import { getPricing } from "@/lib/pricing-store";
 import { upgradeOffer, type UpgradeTarget } from "@/lib/upgrades";
+import { createClient as createAnonClient } from "@supabase/supabase-js";
+import { EMAIL_RE, issueEmailChangeToken } from "@/lib/email-change";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -64,6 +66,8 @@ export async function updateQrMeta(qrId: string, formData: FormData): Promise<Ac
       description: clean(formData.get("description"), 1000) || null,
       client_label: clean(formData.get("client_label"), 80) || null,
       show_logo: formData.get("show_logo") === "on",
+      search_enabled: formData.get("search_enabled") === "on",
+      feedback_enabled: formData.get("feedback_enabled") === "on",
     })
     .eq("id", qrId);
   if (error) return { ok: false, error: friendlyDbError(error) };
@@ -204,6 +208,8 @@ export async function deleteQr(qrId: string) {
   const { supabase, user } = await requireUser();
   const { error } = await supabase.from("qr_codes").delete().eq("id", qrId);
   if (error) throw new Error(error.message);
+  // Solo la carpeta del QR (sus planos). Los avisos y sus fotos (<dueño>/avisos/)
+  // se conservan: son registro de la gestión del cliente.
   await removeFolder(supabase, `${user.id}/${qrId}`);
   revalidatePath("/admin");
   redirect("/admin");
@@ -291,7 +297,7 @@ export async function updateMyAccount(_prev: ActionResult | null, formData: Form
   const rutRaw = clean(formData.get("billing_rut"), 20);
   if (rutRaw && !isValidRut(rutRaw)) return { ok: false, error: "El RUT no es válido (revisa el dígito verificador)" };
   const billingEmail = clean(formData.get("billing_email"), 200);
-  if (billingEmail && !/^[^s@]+@[^s@]+.[^s@]+$/.test(billingEmail)) {
+  if (billingEmail && !EMAIL_RE.test(billingEmail)) {
     return { ok: false, error: "El correo de facturación no es válido" };
   }
 
@@ -397,4 +403,62 @@ export async function requestUpgrade(target: UpgradeTarget): Promise<ActionResul
 
   revalidatePath("/admin/cuenta");
   return { ok: true };
+}
+
+// ─── Mi cuenta: nombre y correo de acceso ───────────────────────────────────
+
+/** Nombre de quien usa la cuenta (para el saludo «Hola, …»). */
+export async function updateMyName(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const { user } = await requireUser();
+  const name = clean(formData.get("contact_name"), 120);
+  if (!name) return { ok: false, error: "Escribe tu nombre" };
+  const { error } = await createAdminClient().from("accounts").update({ contact_name: name }).eq("owner_id", user.id);
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/admin", "layout");
+  return { ok: true };
+}
+
+export type EmailChangeResult = { ok: true; sentTo: string } | { ok: false; error: string };
+
+/**
+ * El cliente pide cambiar su correo de acceso. Confirma con su contraseña y le
+ * llega un enlace al correo NUEVO; el cambio se aplica al abrirlo
+ * (/cuenta/correo). La cuenta y su código no cambian.
+ */
+export async function requestEmailChange(_prev: EmailChangeResult | null, formData: FormData): Promise<EmailChangeResult> {
+  const { user, account } = await requireAccount();
+  const from = user.email?.toLowerCase();
+  const to = clean(formData.get("new_email"), 200).toLowerCase();
+  const password = String(formData.get("password") ?? "");
+  if (!from) return { ok: false, error: "Tu cuenta no tiene correo" };
+  if (!EMAIL_RE.test(to)) return { ok: false, error: "El correo nuevo no es válido" };
+  if (to === from) return { ok: false, error: "Ese ya es tu correo de acceso" };
+  if (!password) return { ok: false, error: "Escribe tu contraseña actual" };
+
+  // Verifica la contraseña sin tocar la sesión actual.
+  const probe = createAnonClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { error: pwErr } = await probe.auth.signInWithPassword({ email: from, password });
+  if (pwErr) return { ok: false, error: "La contraseña no es correcta" };
+  await probe.auth.signOut({ scope: "local" }).catch(() => {});
+
+  const link = `${await appUrl()}/cuenta/correo?t=${encodeURIComponent(issueEmailChangeToken(user.id, from, to))}`;
+  const sent = await sendEmail({
+    to,
+    subject: "Confirma tu nuevo correo de acceso a Petrus QR",
+    html: emailLayout({
+      title: "Confirma el cambio de correo",
+      intro: `Pediste que la cuenta ${account.company} se use con este correo. Confírmalo con el botón (vence en 24 horas).`,
+      rows: [
+        ["Código de cuenta", account.account_no ? `PQ-${account.account_no}` : "—"],
+        ["Correo actual", from],
+        ["Correo nuevo", to],
+      ],
+      button: { href: link, label: "Confirmar nuevo correo" },
+      outro: "Si no pediste este cambio, ignora este mensaje: no se cambiará nada.",
+    }),
+  });
+  if (!sent) return { ok: false, error: `No pudimos enviar el correo de confirmación. Escribe a ${CONTACT_EMAIL}.` };
+  return { ok: true, sentTo: to };
 }

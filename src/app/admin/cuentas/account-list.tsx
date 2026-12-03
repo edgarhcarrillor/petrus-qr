@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { fechaCorta, packageLabel } from "@/lib/billing";
+import { accountCode } from "@/lib/account-code";
 import type { AccountRow } from "@/lib/platform";
 import { PhaseBadge } from "./phase-badge";
 
@@ -26,7 +27,9 @@ export function Group({ title, rows, empty }: { title: string; rows: AccountRow[
             <li key={r.owner_id}>
               <Link href={`/admin/cuentas/${r.owner_id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 p-4 hover:bg-bg">
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{r.company}</span>
+                  <span className="block truncate font-medium">
+                    {r.company} <span className="ml-1 font-mono text-xs font-normal text-muted">{accountCode(r.account_no)}</span>
+                  </span>
                   <span className="block truncate text-sm text-muted">
                     {r.contact_email ?? "—"} · {packageLabel(r.max_qr)} · usa {r.used}
                   </span>

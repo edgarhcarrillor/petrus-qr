@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Building2, CircleUserRound, Inbox, LayoutDashboard, MessageSquareWarning, QrCode, Tags, Users } from "lucide-react";
 import { requireAccount } from "@/lib/account";
+import { firstName } from "@/lib/account-code";
 import { countOpenRequests } from "@/lib/requests";
 import {
   addDays,
@@ -48,10 +49,16 @@ export async function AccountNav() {
     <>
       <span
         className="mr-2 hidden max-w-48 items-center gap-1.5 truncate border-r border-line pr-3 text-sm text-muted md:inline-flex"
-        title={account.company}
+        title={account.is_superadmin ? "Administración" : account.company}
       >
         <Building2 size={15} className="shrink-0" />
-        <span className="truncate">{account.is_superadmin ? "Administración" : account.company}</span>
+        <span className="truncate">
+          {firstName(account.contact_name)
+            ? `Hola, ${firstName(account.contact_name)}`
+            : account.is_superadmin
+              ? "Administración"
+              : account.company}
+        </span>
       </span>
       {account.is_superadmin ? (
         <>

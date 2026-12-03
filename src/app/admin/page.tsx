@@ -6,6 +6,9 @@ import { requireUser } from "@/lib/auth";
 import { KIND_LABEL, type ContentKind } from "@/lib/constants";
 import { fecha } from "@/lib/format";
 import { PlatformDashboard } from "./platform-dashboard";
+import { IncomingTransfers, type Incoming } from "./incoming-transfers";
+import { accountCode, firstName } from "@/lib/account-code";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const metadata = { title: "Inicio" };
 
@@ -26,14 +29,36 @@ export default function AdminHome() {
 
 /** Superadmin: panel de la plataforma. Cliente: sus QR. */
 async function Home() {
-  const { supabase, account } = await requireAccount();
+  const { supabase, user, account } = await requireAccount();
   if (account.is_superadmin) return <PlatformDashboard />;
 
-  const { count } = await supabase.from("qr_codes").select("id", { count: "exact", head: true });
+  const [{ count }, incomingRes] = await Promise.all([
+    supabase.from("qr_codes").select("id", { count: "exact", head: true }),
+    supabase.from("qr_transfers").select("id, qr_title, from_owner").eq("to_owner", user.id).eq("status", "pendiente"),
+  ]);
   const used = count ?? 0;
   const unlimited = account.max_qr >= 10000;
+  const name = firstName(account.contact_name);
+
+  // QR que otras cuentas quieren transferir a esta.
+  let incoming: Incoming[] = [];
+  if (incomingRes.data?.length) {
+    const { data: senders } = await createAdminClient()
+      .from("accounts")
+      .select("owner_id, company, account_no")
+      .in("owner_id", incomingRes.data.map((t) => t.from_owner));
+    const by = new Map((senders ?? []).map((a) => [a.owner_id, a]));
+    incoming = incomingRes.data.map((t) => ({
+      id: t.id,
+      title: t.qr_title,
+      from: by.get(t.from_owner)?.company ?? "Otra cuenta",
+      fromCode: accountCode(by.get(t.from_owner)?.account_no),
+    }));
+  }
   return (
     <>
+      {name && <p className="mb-1 text-muted">Hola, {name}</p>}
+      {incoming.length > 0 && <IncomingTransfers items={incoming} free={unlimited ? null : Math.max(0, account.max_qr - used)} />}
       <div className="mb-6 flex items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Mis QR</h1>

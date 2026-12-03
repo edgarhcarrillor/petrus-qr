@@ -5,6 +5,8 @@ import { canEdit, phaseOf, type Phase } from "@/lib/billing";
 
 export type Account = {
   owner_id: string;
+  /** Número permanente de la cuenta (migración 0011). Se muestra como PQ-1001. */
+  account_no: number | null;
   company: string;
   contact_email: string | null;
   is_superadmin: boolean;
@@ -62,6 +64,7 @@ export async function requireAccount() {
   const row: Account = (data as Account | null) ?? {
     ...EMPTY_BILLING,
     owner_id: user.id,
+    account_no: null,
     company: "Cuenta sin configurar",
     contact_email: user.email ?? null,
     is_superadmin: false,

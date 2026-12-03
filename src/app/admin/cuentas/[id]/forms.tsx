@@ -5,7 +5,7 @@ import { submitKeepingValues } from "@/lib/forms";
 import { KeyRound } from "lucide-react";
 import type { Account } from "@/lib/account";
 import { qrBaseUrl } from "@/lib/constants";
-import { activateAccount, registerPayment, resetPassword, updateAccount } from "../actions";
+import { activateAccount, changeLoginEmail, registerPayment, resetPassword, updateAccount } from "../actions";
 import { Credentials } from "../credentials";
 import { PackageFields } from "../package-fields";
 
@@ -161,6 +161,28 @@ export function ActivateForm({ ownerId, today, amount }: { ownerId: string; toda
       {result && !result.ok && <p className="text-sm text-danger">{result.error}</p>}
       <button className="btn btn-primary self-start" disabled={pending}>
         {pending ? "Activando…" : "Pago confirmado: activar"}
+      </button>
+    </form>
+  );
+}
+
+/** Cambiar el correo de acceso (la cuenta y su código siguen iguales). */
+export function ChangeEmailForm({ ownerId, current }: { ownerId: string; current: string | null }) {
+  const [result, action, pending] = useActionState(changeLoginEmail.bind(null, ownerId), null);
+  return (
+    <form onSubmit={submitKeepingValues(action)} className="flex flex-col gap-2">
+      <label className="field">
+        <span>Nuevo correo de acceso</span>
+        <input name="new_email" type="email" required maxLength={200} placeholder={current ?? "correo@empresa.cl"} />
+      </label>
+      <p className="text-xs text-muted">
+        La cuenta, su código, sus QR y avisos no cambian. Si la cuenta pasa a otra persona, genera además una clave
+        temporal nueva.
+      </p>
+      {result && !result.ok && <p className="text-sm text-danger">{result.error}</p>}
+      {result?.ok && <p className="text-sm text-ok">{result.message} ✓</p>}
+      <button className="btn self-start" disabled={pending}>
+        {pending ? "Cambiando…" : "Cambiar correo"}
       </button>
     </form>
   );

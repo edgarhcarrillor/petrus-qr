@@ -66,6 +66,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/v/[slug]/av
     .from("field_reports")
     .insert({
       qr_id: found.qr.id,
+      qr_title: found.qr.title,
       owner_id: found.ownerId,
       version_id: found.version?.id ?? null,
       category,
