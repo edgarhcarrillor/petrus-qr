@@ -5,7 +5,7 @@ import { requireAccount } from "@/lib/account";
 import { getOwnerLogo } from "@/lib/brand";
 import { daysAgoIso } from "@/lib/format";
 import type { QrCode, QrVersion } from "@/lib/types";
-import { ContentEditor } from "./content-editor";
+import { CurrentContent } from "./current-content";
 import { QrCard } from "./qr-card";
 import { Settings } from "./settings";
 import { TransferCard } from "./transfer-card";
@@ -98,12 +98,20 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-6">
-          <ContentEditor qrId={qr.id} ownerId={user.id} readOnly={!account.editable} featSearch={account.feat_search} />
+          <CurrentContent
+            qrId={qr.id}
+            slug={qr.slug}
+            ownerId={user.id}
+            title={qr.title}
+            version={versions.find((v) => v.id === qr.current_version_id) ?? null}
+            readOnly={!account.editable}
+            featSearch={account.feat_search}
+          />
           <div className="card">
             <h2 className="border-b border-line p-5 font-semibold">Historial</h2>
             <VersionList qrId={qr.id} currentId={qr.current_version_id} versions={versions} />
           </div>
-          <Settings qrId={qr.id} title={qr.title} description={qr.description} areaId={qr.area_id}
+          <Settings key={qr.title} qrId={qr.id} title={qr.title} description={qr.description} areaId={qr.area_id}
             structure={structure}
             showLogo={qr.show_logo}
             hasLogo={!!logo}

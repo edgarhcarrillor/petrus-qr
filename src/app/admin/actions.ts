@@ -189,6 +189,111 @@ export async function publishVersion(input: PublishInput): Promise<ActionResult>
   return { ok: true };
 }
 
+export type ReviseInput = {
+  qrId: string;
+  fromVersionId: string;
+  /** Nombre del QR (lo que el técnico ve arriba). */
+  title?: string;
+  /** Nota visible (PDF/imagen) o texto completo (versión de texto). */
+  body?: string;
+  linkUrl?: string;
+  /** Nombre de cada hoja, en el mismo orden. */
+  pageNames?: string[];
+  searchable?: boolean;
+};
+
+/**
+ * Edita lo que se muestra sin volver a subir el archivo: crea una versión nueva
+ * con los cambios (copiando sus imágenes a su propia carpeta) y la deja como actual.
+ * La versión de origen queda en el historial.
+ */
+export async function reviseVersion(input: ReviseInput): Promise<ActionResult> {
+  const { supabase, user, account } = await requireAccount();
+  if (!account.editable) return { ok: false, error: friendlyDbError({ code: "42501", message: "" }) };
+
+  const { data } = await supabase
+    .from("qr_versions")
+    .select("*")
+    .eq("id", input.fromVersionId)
+    .eq("qr_id", input.qrId)
+    .maybeSingle();
+  const from = data as import("@/lib/types").QrVersion | null;
+  if (!from) return { ok: false, error: "Versión no encontrada" };
+  const title = input.title === undefined ? undefined : input.title.trim().slice(0, 120);
+  if (title === "") return { ok: false, error: "El nombre es obligatorio" };
+
+  const versionId = crypto.randomUUID();
+  const qrPrefix = `${user.id}/${input.qrId}/`;
+  const newPrefix = `${qrPrefix}${versionId}/`;
+  const files = [from.original_path, from.index_path, ...from.pages.map((p) => p.path)].filter(
+    (p): p is string => !!p,
+  );
+  if (!files.every((p) => p.startsWith(qrPrefix))) return { ok: false, error: "Ruta de archivo inválida" };
+  const moved = (p: string) => newPrefix + p.slice(p.lastIndexOf("/") + 1);
+
+  const row: Record<string, unknown> = { id: versionId, qr_id: input.qrId, owner_id: user.id, kind: from.kind };
+  if (from.kind === "link") {
+    const url = (input.linkUrl ?? "").trim();
+    try {
+      const u = new URL(url);
+      if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error();
+    } catch {
+      return { ok: false, error: "El link debe empezar con https://" };
+    }
+    row.link_url = url;
+  } else if (from.kind === "text") {
+    const body = (input.body ?? "").trim();
+    if (!body) return { ok: false, error: "El texto está vacío" };
+    row.body = body.slice(0, 20000);
+  } else {
+    const names = input.pageNames ?? [];
+    row.pages = from.pages.map((p, i) => {
+      const name = (names[i] ?? p.name ?? "").trim().slice(0, 90);
+      return { path: moved(p.path), width: p.width, height: p.height, ...(name ? { name } : {}) };
+    });
+    // El buscador necesita el índice del PDF original: solo se puede activar si ya existía.
+    const searchable = from.kind === "pdf" && account.feat_search && !!input.searchable && !!from.index_path;
+    row.searchable = searchable;
+    // El índice se conserva aunque se apague el buscador, para volver a encenderlo.
+    row.index_path = from.index_path ? moved(from.index_path) : null;
+    row.original_path = from.original_path ? moved(from.original_path) : null;
+    row.original_name = from.original_name;
+    row.body = input.body?.trim().slice(0, 500) || null;
+  }
+
+  // Cada versión tiene su carpeta: así borrar una nunca rompe otra.
+  const toCopy = from.kind === "pdf" || from.kind === "image"
+    ? [from.original_path, from.index_path, ...from.pages.map((p) => p.path)].filter(
+        (p): p is string => !!p,
+      )
+    : [];
+  const storage = createAdminClient().storage.from(BUCKET);
+  const copied: string[] = [];
+  for (const path of toCopy) {
+    const { error } = await storage.copy(path, moved(path));
+    if (error) {
+      if (copied.length) await storage.remove(copied);
+      return { ok: false, error: "No se pudieron copiar los archivos. Intenta de nuevo." };
+    }
+    copied.push(moved(path));
+  }
+
+  const { error: insErr } = await supabase.from("qr_versions").insert(row);
+  if (insErr) {
+    if (copied.length) await storage.remove(copied);
+    return { ok: false, error: friendlyDbError(insErr) };
+  }
+  const { error: updErr } = await supabase
+    .from("qr_codes")
+    .update({ current_version_id: versionId, ...(title ? { title } : {}) })
+    .eq("id", input.qrId);
+  if (updErr) return { ok: false, error: friendlyDbError(updErr) };
+
+  revalidatePath(`/admin/qr/${input.qrId}`);
+  revalidatePath("/admin");
+  return { ok: true };
+}
+
 export async function setCurrentVersion(qrId: string, versionId: string): Promise<ActionResult> {
   const { supabase } = await requireUser();
   const { data: v } = await supabase

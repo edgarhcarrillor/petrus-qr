@@ -24,6 +24,8 @@ export function ContentEditor({
   ownerId,
   readOnly = false,
   featSearch = true,
+  onCancel,
+  onDone,
 }: {
   qrId: string;
   ownerId: string;
@@ -31,6 +33,10 @@ export function ContentEditor({
   readOnly?: boolean;
   /** El paquete incluye el buscador de marquillas. */
   featSearch?: boolean;
+  /** Si viene, se muestra «Cancelar» (el QR ya tiene contenido). */
+  onCancel?: () => void;
+  /** Tras publicar con éxito. */
+  onDone?: () => void;
 }) {
   const router = useRouter();
   const [kind, setKind] = useState<ContentKind>("pdf");
@@ -135,6 +141,7 @@ export function ContentEditor({
       formRef.current?.reset();
       setStatus("Publicado ✓ El QR ya muestra el contenido nuevo.");
       startTransition(() => router.refresh());
+      onDone?.();
     } catch (err) {
       setStatus(null);
       setError(err instanceof Error ? err.message : "Error inesperado");
@@ -156,9 +163,18 @@ export function ContentEditor({
 
   return (
     <div className="card p-5">
-      <h2 className="mb-1 font-semibold">Publicar contenido nuevo</h2>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <h2 className="font-semibold">{onCancel ? "Publicar otro archivo" : "Publicar contenido"}</h2>
+        {onCancel && (
+          <button type="button" className="text-sm text-muted hover:underline" onClick={onCancel} disabled={busy}>
+            Cancelar
+          </button>
+        )}
+      </div>
       <p className="mb-4 text-sm text-muted">
-        Reemplaza lo que muestra el QR. Las versiones anteriores quedan en el historial.
+        {onCancel
+          ? "Reemplaza lo que muestra el QR con un archivo, link o texto nuevo. Lo actual queda en el historial."
+          : "Elige qué mostrará el QR al escanearlo."}
       </p>
 
       <div className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-bg p-1 sm:grid-cols-4">
