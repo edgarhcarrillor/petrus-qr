@@ -46,7 +46,14 @@ function features(fd: FormData) {
     feat_feedback: fd.get("feat_feedback") === "on",
     feat_jobs: fd.get("feat_jobs") === "on",
     adjust_service: fd.get("adjust_service") === "on",
+    boards_per_qr: boardsPerQr(fd),
   };
+}
+
+/** Tableros por QR del plan (por defecto 20; 10 000 o más = sin límite). */
+function boardsPerQr(fd: FormData) {
+  const n = Number(fd.get("boards_per_qr"));
+  return Number.isInteger(n) && n >= 1 && n <= 100000 ? n : 20;
 }
 
 async function term(fd: FormData) {

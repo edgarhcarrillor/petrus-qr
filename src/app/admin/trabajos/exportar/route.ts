@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { qrBaseUrl } from "@/lib/constants";
 import { elapsedHours, HOURS_MODE_LABEL, JOB_LEVEL_LABEL, JOB_STATUS_LABEL, NOT_DONE_STATUSES, type WorkOrder } from "@/lib/jobs";
 import { createClient } from "@/lib/supabase/server";
+import { jobFilters } from "../filters";
 
 const fmt = new Intl.DateTimeFormat("es-CL", { dateStyle: "short", timeStyle: "short", timeZone: "America/Santiago" });
 
@@ -18,12 +19,13 @@ export async function GET(request: Request) {
   const { data: acc } = await supabase.from("accounts").select("feat_jobs, company").eq("owner_id", auth.user.id).maybeSingle();
   if (!acc?.feat_jobs) return new NextResponse("Tu paquete no incluye trabajos de mantenimiento", { status: 403 });
 
-  // RLS: solo los trabajos de esta cuenta.
-  const { data } = await supabase
-    .from("work_orders")
-    .select("*")
-    .in("status", NOT_DONE_STATUSES)
-    .order("created_at", { ascending: true });
+  // RLS: solo los trabajos de esta cuenta. Respeta los filtros del panel (tipo, tablero, nivel).
+  const f = jobFilters(new URL(request.url).searchParams);
+  let query = supabase.from("work_orders").select("*").in("status", NOT_DONE_STATUSES).order("qr_title").order("board_serial");
+  if (f.qr) query = query.eq("qr_id", f.qr);
+  if (f.tablero) query = query.eq("board_id", f.tablero);
+  if (f.nivel) query = query.eq("level", f.nivel);
+  const { data } = await query.limit(5000);
   const jobs = (data ?? []) as WorkOrder[];
 
   const { data: qrs } = await supabase.from("qr_codes").select("id, slug, client_label");
@@ -32,8 +34,8 @@ export async function GET(request: Request) {
   const now = new Date();
 
   const header = [
-    "Serie tablero",
-    "Tablero",
+    "Serial tablero",
+    "Tipo de tablero (QR)",
     "Ubicación",
     "Cliente / instalación",
     "Nivel",

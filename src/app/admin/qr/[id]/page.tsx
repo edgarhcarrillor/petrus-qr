@@ -13,6 +13,7 @@ import { accountCode } from "@/lib/account-code";
 import { fechaCorta } from "@/lib/billing";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { VersionList } from "./version-list";
+import { boardsUnlimited } from "@/lib/boards";
 
 export const metadata = { title: "QR" };
 
@@ -35,13 +36,18 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
   const { supabase, user, account } = await requireAccount();
 
   const since = daysAgoIso(30);
-  const [qrRes, versionsRes, totalRes, monthRes, logo, transferRes] = await Promise.all([
+  const [qrRes, versionsRes, totalRes, monthRes, logo, transferRes, boardsRes, reportsRes, jobsRes] = await Promise.all([
     supabase.from("qr_codes").select("*").eq("id", id).maybeSingle(),
     supabase.from("qr_versions").select("*").eq("qr_id", id).order("created_at", { ascending: false }),
     supabase.from("qr_scans").select("id", { count: "exact", head: true }).eq("qr_id", id),
     supabase.from("qr_scans").select("id", { count: "exact", head: true }).eq("qr_id", id).gte("scanned_at", since),
     account.feat_logo ? getOwnerLogo(supabase, user.id) : Promise.resolve(null),
     supabase.from("qr_transfers").select("id, to_owner, created_at").eq("qr_id", id).eq("status", "pendiente").maybeSingle(),
+    supabase.from("boards").select("id", { count: "exact", head: true }).eq("qr_id", id),
+    supabase.from("field_reports").select("id", { count: "exact", head: true }).eq("qr_id", id).neq("status", "solucionado"),
+    account.feat_jobs
+      ? supabase.from("work_orders").select("id", { count: "exact", head: true }).eq("qr_id", id).eq("status", "pendiente")
+      : Promise.resolve({ count: null }),
   ]);
   // Transferencia pendiente: nombre y código de la cuenta destino (la eligió el dueño).
   let pendingTransfer = null;
@@ -81,6 +87,12 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
               <p className="text-xs text-muted">últimos 30 días</p>
             </div>
           </div>
+          <BoardsCard qrId={qr.id} count={boardsRes.count ?? 0} perQr={account.boards_per_qr} />
+          <ActivityCard
+            qrId={qr.id}
+            openReports={reportsRes.count ?? 0}
+            pendingJobs={account.feat_jobs ? (jobsRes.count ?? 0) : null}
+          />
         </div>
 
         <div className="flex min-w-0 flex-col gap-6">
@@ -90,8 +102,6 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
             <VersionList qrId={qr.id} currentId={qr.current_version_id} versions={versions} />
           </div>
           <Settings qrId={qr.id} title={qr.title} description={qr.description} clientLabel={qr.client_label}
-            boardSerial={qr.board_serial}
-            boardLocation={qr.board_location}
             showLogo={qr.show_logo}
             hasLogo={!!logo}
             featLogo={account.feat_logo}
@@ -107,6 +117,53 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Tableros físicos que comparten este QR (un QR = un tipo de tablero). */
+function BoardsCard({ qrId, count, perQr }: { qrId: string; count: number; perQr: number }) {
+  return (
+    <Link href={`/admin/qr/${qrId}/tableros`} className="card flex flex-col gap-1 p-4 hover:bg-bg">
+      <span className="flex items-baseline justify-between gap-2">
+        <span className="font-semibold">Tableros</span>
+        <span className="text-sm text-muted">
+          {count}
+          {boardsUnlimited(perQr) ? "" : ` de ${perQr}`}
+        </span>
+      </span>
+      <span className="text-sm text-muted">
+        {count
+          ? "Seriales y ubicaciones de los tableros que usan este plano. Ver, agregar o importar CSV →"
+          : "Carga los seriales de los tableros que usan este plano (a mano o con un CSV) →"}
+      </span>
+    </Link>
+  );
+}
+
+/** Lo que cuelga de este QR: avisos de terreno abiertos y trabajos pendientes. */
+function ActivityCard({ qrId, openReports, pendingJobs }: { qrId: string; openReports: number; pendingJobs: number | null }) {
+  return (
+    <div className="card divide-y divide-line">
+      <Link href={`/admin/avisos?qr=${qrId}`} className="flex items-baseline justify-between gap-2 p-4 hover:bg-bg">
+        <span className="font-semibold">Avisos de terreno</span>
+        <span className={`text-sm ${openReports ? "font-medium text-danger" : "text-muted"}`}>
+          {openReports} abierto{openReports === 1 ? "" : "s"} →
+        </span>
+      </Link>
+      {pendingJobs !== null && (
+        <div className="flex flex-col gap-2 p-4">
+          <Link href={`/admin/trabajos?qr=${qrId}`} className="flex items-baseline justify-between gap-2 hover:underline">
+            <span className="font-semibold">Trabajos</span>
+            <span className={`text-sm ${pendingJobs ? "font-medium text-warn-fg" : "text-muted"}`}>
+              {pendingJobs} pendiente{pendingJobs === 1 ? "" : "s"} →
+            </span>
+          </Link>
+          <Link href={`/admin/trabajos/nuevo?qr=${qrId}`} className="text-sm text-brand underline">
+            + Nuevo trabajo para este QR
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

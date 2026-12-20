@@ -19,8 +19,6 @@ export type PublicQr = {
   featFeedback: boolean;
   /** Trabajos de mantenimiento: el técnico ve y cierra los pendientes del tablero. */
   featJobs: boolean;
-  /** Datos del tablero (si se cargaron en la configuración del QR). */
-  board: { serial: string | null; location: string | null };
   /** Solo servidor: nunca se pasa al navegador. */
   ownerId: string;
 };
@@ -31,7 +29,7 @@ export async function getPublicQr(slug: string): Promise<PublicQr | null> {
   const db = createAdminClient();
   const { data: qr } = await db
     .from("qr_codes")
-    .select("id, slug, title, is_active, current_version_id, owner_id, search_enabled, feedback_enabled, board_serial, board_location")
+    .select("id, slug, title, is_active, current_version_id, owner_id, search_enabled, feedback_enabled")
     .eq("slug", slug)
     .maybeSingle();
   if (!qr) return null;
@@ -53,7 +51,6 @@ export async function getPublicQr(slug: string): Promise<PublicQr | null> {
     featSearch: (acc ? acc.feat_search : true) && qr.search_enabled !== false,
     featFeedback: (acc ? acc.feat_feedback : false) && qr.feedback_enabled !== false,
     featJobs: acc ? !!acc.feat_jobs : false,
-    board: { serial: qr.board_serial ?? null, location: qr.board_location ?? null },
     ownerId: qr.owner_id,
   };
 }
@@ -118,21 +115,39 @@ export async function searchPlan(slug: string, q: string, holdToken?: string | n
 
 export type PublicJob = {
   id: string;
+  board_serial: string | null;
+  board_location: string | null;
   level: string;
   instructions: string | null;
   checklist: string[];
   created_at: string;
 };
 
-/** Trabajos pendientes de este tablero (del dueño actual del QR). Solo servidor. */
+/** Trabajos pendientes de los tableros de este QR (del dueño actual). Solo servidor. */
 export async function pendingJobs(found: PublicQr): Promise<PublicJob[]> {
   if (!found.featJobs || found.phase === "espera") return [];
   const { data } = await createAdminClient()
     .from("work_orders")
-    .select("id, level, instructions, checklist, created_at")
+    .select("id, board_serial, board_location, level, instructions, checklist, created_at")
     .eq("qr_id", found.qr.id)
     .eq("owner_id", found.ownerId)
     .eq("status", "pendiente")
-    .order("created_at");
+    .order("board_serial")
+    .order("created_at")
+    .limit(2000);
   return (data ?? []) as PublicJob[];
+}
+
+export type PublicBoard = { serial: string; name: string | null; location: string | null };
+
+/** Tableros de este QR, para que el técnico elija en cuál está (avisos). Solo servidor. */
+export async function publicBoards(found: PublicQr): Promise<PublicBoard[]> {
+  const { data } = await createAdminClient()
+    .from("boards")
+    .select("serial, name, location")
+    .eq("qr_id", found.qr.id)
+    .eq("owner_id", found.ownerId)
+    .order("serial")
+    .limit(2000);
+  return (data ?? []) as PublicBoard[];
 }

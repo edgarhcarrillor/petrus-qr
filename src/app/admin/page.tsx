@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { FileText, FileUp, Image as ImageIcon, Link2, Plus, Type } from "lucide-react";
+import { FileText, Image as ImageIcon, Link2, Plus, Type } from "lucide-react";
 import { requireAccount } from "@/lib/account";
-import { requireUser } from "@/lib/auth";
 import { KIND_LABEL, type ContentKind } from "@/lib/constants";
 import { fecha } from "@/lib/format";
 import { PlatformDashboard } from "./platform-dashboard";
@@ -67,9 +66,6 @@ async function Home() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/admin/tableros/importar" className="btn" title="Cargar muchos tableros desde un CSV">
-            <FileUp size={16} /> Importar CSV
-          </Link>
           <Link href="/admin/nuevo" className="btn btn-primary">
             <Plus size={16} /> Nuevo QR
           </Link>
@@ -81,11 +77,25 @@ async function Home() {
 }
 
 async function QrList() {
-  const { supabase } = await requireUser();
-  const { data, error } = await supabase
-    .from("qr_codes")
-    .select("id, slug, title, client_label, is_active, updated_at, current:qr_versions!qr_codes_current_version_fk(kind)")
-    .order("created_at", { ascending: false });
+  const { supabase, account } = await requireAccount();
+  const [{ data, error }, reportsRes, jobsRes] = await Promise.all([
+    supabase
+      .from("qr_codes")
+      .select("id, slug, title, client_label, is_active, updated_at, current:qr_versions!qr_codes_current_version_fk(kind), boards(count)")
+      .order("created_at", { ascending: false }),
+    supabase.from("field_reports").select("qr_id").neq("status", "solucionado").limit(10000),
+    account.feat_jobs
+      ? supabase.from("work_orders").select("qr_id").eq("status", "pendiente").limit(10000)
+      : Promise.resolve({ data: [] as { qr_id: string | null }[] }),
+  ]);
+  // Lo abierto de cada QR: avisos de terreno sin solucionar y trabajos pendientes.
+  const tally = (rows: { qr_id: string | null }[] | null) => {
+    const m = new Map<string, number>();
+    for (const r of rows ?? []) if (r.qr_id) m.set(r.qr_id, (m.get(r.qr_id) ?? 0) + 1);
+    return m;
+  };
+  const openReports = tally(reportsRes.data);
+  const pendingJobs = tally(jobsRes.data);
 
   if (error) return <p className="text-danger">Error al cargar: {error.message}</p>;
   if (!data?.length) {
@@ -131,9 +141,20 @@ async function QrList() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{qr.title}</span>
                       <span className="block text-sm text-muted">
-                        {current ? KIND_LABEL[current.kind] : "Sin contenido"} · /q/{qr.slug} · {fecha(qr.updated_at)}
+                        {current ? KIND_LABEL[current.kind] : "Sin contenido"}
+                        {boardCount(qr.boards) ? ` · ${boardCount(qr.boards)} tableros` : ""} · /q/{qr.slug} · {fecha(qr.updated_at)}
                       </span>
                     </span>
+                    {openReports.get(qr.id) ? (
+                      <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-danger" title="Avisos de terreno abiertos">
+                        {openReports.get(qr.id)} aviso{openReports.get(qr.id)! > 1 ? "s" : ""}
+                      </span>
+                    ) : null}
+                    {pendingJobs.get(qr.id) ? (
+                      <span className="rounded-full bg-warn-bg px-2 py-0.5 text-xs font-medium text-warn-fg" title="Trabajos pendientes">
+                        {pendingJobs.get(qr.id)} trabajo{pendingJobs.get(qr.id)! > 1 ? "s" : ""}
+                      </span>
+                    ) : null}
                     {!qr.is_active && (
                       <span className="rounded-full bg-warn-bg px-2 py-0.5 text-xs text-warn-fg">Pausado</span>
                     )}
@@ -146,4 +167,9 @@ async function QrList() {
       ))}
     </div>
   );
+}
+
+/** Conteo embebido de PostgREST: [{ count: n }]. */
+function boardCount(v: unknown) {
+  return Array.isArray(v) ? Number((v[0] as { count?: number } | undefined)?.count ?? 0) : 0;
 }

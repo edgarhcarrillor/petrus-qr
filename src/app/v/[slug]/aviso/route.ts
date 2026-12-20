@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { BUCKET, qrBaseUrl } from "@/lib/constants";
 import { emailLayout, sendEmail } from "@/lib/email";
+import { normSerial } from "@/lib/boards-csv";
 import { getPublicQr } from "@/lib/public-qr";
 import { isReportCategory, REPORT_CATEGORY_LABEL, REPORT_PHOTO_MAX_BYTES } from "@/lib/reports";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -57,8 +58,12 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/v/[slug]/av
   }
 
   const marquilla = text("marquilla", 40).toUpperCase() || null;
-  const boardSerial = text("board_serial", 60).toUpperCase() || null;
+  const boardSerial = normSerial(fd.get("board_serial")) || null;
   const pageLabel = text("page_label", 120) || null;
+  // Liga el aviso al tablero de este QR con ese serial (se guardan normalizados).
+  const { data: board } = boardSerial
+    ? await db.from("boards").select("id").eq("qr_id", found.qr.id).eq("serial", boardSerial).maybeSingle()
+    : { data: null };
   const reporterName = text("reporter_name", 80) || null;
   const reporterPhone = text("reporter_phone", 40) || null;
 
@@ -71,6 +76,7 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/v/[slug]/av
       version_id: found.version?.id ?? null,
       category,
       board_serial: boardSerial,
+      board_id: board?.id ?? null,
       marquilla,
       page_label: pageLabel,
       message,

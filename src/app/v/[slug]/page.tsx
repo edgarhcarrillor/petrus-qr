@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Brand } from "@/components/brand";
 import { issueHoldToken } from "@/lib/hold";
-import { getPublicQr, pendingJobs, signPages } from "@/lib/public-qr";
+import { getPublicQr, pendingJobs, publicBoards, signPages } from "@/lib/public-qr";
 import { isJobLevel } from "@/lib/jobs";
 import { fechaCorta } from "@/lib/billing";
 import { JobBanner } from "./job-banner";
@@ -35,6 +35,13 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
   if (!qr.is_active) return <Message title="No disponible" text="Este contenido está pausado por ahora." />;
   if (!version) return <Message title={qr.title} text="Todavía no hay contenido publicado en este QR." />;
 
+  // Tableros de este tipo (para que el técnico elija el serial al reportar) y sus trabajos pendientes.
+  const canReport = found.featFeedback && found.phase !== "espera" && version.kind !== "link";
+  const [boards, pending] = await Promise.all([
+    canReport ? publicBoards(found) : Promise.resolve([]),
+    pendingJobs(found),
+  ]);
+
   const header = (
     <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5">
       <div className="min-w-0">
@@ -44,7 +51,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
         )}
       </div>
       <div className="flex shrink-0 items-center gap-3">
-        {found.featFeedback && found.phase !== "espera" && version.kind !== "link" && <ReportButton slug={qr.slug} boardSerial={found.board.serial} />}
+        {canReport && <ReportButton slug={qr.slug} boards={boards} />}
         {/* «Compartir Petrus QR»: el logo lleva a la página promocional con el QR de origen. */}
         <a href={`/?ref=${qr.slug}`} title="¿Qué es Petrus QR?" target="_blank" rel="noopener">
           <Brand dark height={26} label={false} priority />
@@ -53,15 +60,15 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
     </header>
   );
 
-  // Trabajos de mantenimiento pendientes en este tablero (franja verde).
-  const jobs = (await pendingJobs(found)).filter((j) => isJobLevel(j.level));
-  const boardLabel = [found.board.serial, found.board.location].filter(Boolean).join(" · ") || null;
+  // Trabajos de mantenimiento pendientes en los tableros de este tipo (franja verde).
+  const jobs = pending.filter((j) => isJobLevel(j.level));
   const banner = jobs.length ? (
     <JobBanner
       slug={qr.slug}
-      board={boardLabel}
       jobs={jobs.map((j) => ({
         id: j.id,
+        serial: j.board_serial,
+        location: j.board_location,
         level: j.level as "menor" | "medio" | "mayor",
         instructions: j.instructions,
         checklist: j.checklist,

@@ -1,26 +1,32 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Download, Plus } from "lucide-react";
+import { Download, Plus, X } from "lucide-react";
 import { requireAccount } from "@/lib/account";
 import { fecha } from "@/lib/format";
 import {
   elapsedHours,
   formatHours,
   HOURS_MODE_LABEL,
+  isJobLevel,
   JOB_LEVEL_LABEL,
+  JOB_LEVELS,
   JOB_STATUS_LABEL,
   type JobStatus,
   type WorkOrder,
 } from "@/lib/jobs";
+import { jobFilters, type JobFilters } from "./filters";
 
 export const metadata = { title: "Trabajos" };
 
-const TABS = [
-  { key: "pendientes", label: "Pendientes" },
+const ESTADOS: { key: JobFilters["estado"]; label: string }[] = [
+  { key: "pendientes", label: "Abiertos (pendientes)" },
   { key: "cerrados", label: "Cerrados" },
+  { key: "realizado", label: "Realizados" },
+  { key: "parcial", label: "Realizados parcial" },
+  { key: "no_realizado", label: "No realizados" },
+  { key: "cancelado", label: "Cancelados" },
   { key: "todos", label: "Todos" },
-] as const;
-type Tab = (typeof TABS)[number]["key"];
+];
 
 const TONE: Record<JobStatus, string> = {
   pendiente: "bg-warn-bg text-warn-fg",
@@ -38,15 +44,9 @@ export default function TrabajosPage(props: PageProps<"/admin/trabajos">) {
           <h1 className="text-2xl font-semibold">Trabajos de mantenimiento</h1>
           <p className="text-sm text-muted">Lo que asignas a cada tablero y lo que reportan los técnicos al cerrarlo.</p>
         </div>
-        <div className="flex gap-2">
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- descarga de archivo, no navegación */}
-          <a href="/admin/trabajos/exportar" className="btn" download>
-            <Download size={16} /> Exportar no realizados
-          </a>
-          <Link href="/admin/trabajos/nuevo" className="btn btn-primary">
-            <Plus size={16} /> Nuevo trabajo
-          </Link>
-        </div>
+        <Link href="/admin/trabajos/nuevo" className="btn btn-primary">
+          <Plus size={16} /> Nuevo trabajo
+        </Link>
       </div>
       <Suspense fallback={<p className="text-muted">Cargando…</p>}>
         <List searchParams={props.searchParams} />
@@ -56,8 +56,7 @@ export default function TrabajosPage(props: PageProps<"/admin/trabajos">) {
 }
 
 async function List({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const sp = await searchParams;
-  const tab: Tab = TABS.some((t) => t.key === sp.estado) ? (sp.estado as Tab) : "pendientes";
+  const f = jobFilters(await searchParams);
   const { supabase, account } = await requireAccount();
 
   if (!account.feat_jobs) {
@@ -72,61 +71,188 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
     );
   }
 
-  const { data, error } = await supabase
-    .from("work_orders")
-    .select("*")
-    .order("created_at", { ascending: false })
-    .limit(500);
-  if (error) return <p className="text-danger">Error al cargar: {error.message}</p>;
-  const all = (data ?? []) as WorkOrder[];
+  // Todos los trabajos del tipo / tablero / nivel elegido (el estado se filtra después para los indicadores).
+  let query = supabase.from("work_orders").select("*").order("created_at", { ascending: false }).limit(3000);
+  if (f.qr) query = query.eq("qr_id", f.qr);
+  if (f.tablero) query = query.eq("board_id", f.tablero);
+  if (f.nivel) query = query.eq("level", f.nivel);
+  const [jobsRes, qrRes, boardRes] = await Promise.all([
+    query,
+    supabase.from("qr_codes").select("id, title").order("title"),
+    f.tablero ? supabase.from("boards").select("id, serial, name, qr_id").eq("id", f.tablero).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  if (jobsRes.error) return <p className="text-danger">Error al cargar: {jobsRes.error.message}</p>;
+  const scoped = ((jobsRes.data ?? []) as WorkOrder[]).filter((j) => {
+    if (!f.q) return true;
+    const q = f.q.toLowerCase();
+    return [j.board_serial, j.board_location, j.qr_title, j.done_by].some((v) => v?.toLowerCase().includes(q));
+  });
+  const qrs = qrRes.data ?? [];
+  const board = boardRes.data;
   const now = new Date();
 
-  // Indicadores de los últimos 30 días (sin cancelados).
+  // Indicadores de los últimos 30 días (sin cancelados) sobre lo filtrado.
   const since = now.getTime() - 30 * 86_400_000;
-  const recent = all.filter((j) => j.status !== "cancelado" && new Date(j.created_at).getTime() >= since);
+  const recent = scoped.filter((j) => j.status !== "cancelado" && new Date(j.created_at).getTime() >= since);
   const done = recent.filter((j) => j.status === "realizado");
-  const pending = all.filter((j) => j.status === "pendiente");
-  const avg = done.length
-    ? done.reduce((n, j) => n + elapsedHours(j.created_at, j.closed_at!, j.hours_mode), 0) / done.length
-    : null;
+  const pending = scoped.filter((j) => j.status === "pendiente");
+  const avg = done.length ? done.reduce((n, j) => n + elapsedHours(j.created_at, j.closed_at!, j.hours_mode), 0) / done.length : null;
 
-  const rows =
-    tab === "pendientes"
-      ? pending
-      : tab === "cerrados"
-        ? all.filter((j) => j.status !== "pendiente")
-        : all;
+  const rows = scoped.filter((j) =>
+    f.estado === "todos"
+      ? true
+      : f.estado === "pendientes"
+        ? j.status === "pendiente"
+        : f.estado === "cerrados"
+          ? j.status !== "pendiente"
+          : j.status === f.estado,
+  );
+
+  // Resumen por tipo de tablero (solo sin filtro de tipo).
+  const byType = new Map<string, { title: string; total: number; open: number; done: number; bad: number }>();
+  if (!f.qr && !f.tablero) {
+    for (const j of scoped) {
+      if (j.status === "cancelado") continue;
+      const key = j.qr_id ?? `x:${j.qr_title}`;
+      const t = byType.get(key) ?? { title: j.qr_title ?? "QR eliminado", total: 0, open: 0, done: 0, bad: 0 };
+      t.total++;
+      if (j.status === "pendiente") t.open++;
+      else if (j.status === "realizado") t.done++;
+      else t.bad++;
+      byType.set(key, t);
+    }
+  }
+
+  const exportParams = new URLSearchParams();
+  if (f.qr) exportParams.set("qr", f.qr);
+  if (f.tablero) exportParams.set("tablero", f.tablero);
+  if (f.nivel) exportParams.set("nivel", f.nivel);
+  const exportHref = `/admin/trabajos/exportar${exportParams.size ? `?${exportParams}` : ""}`;
 
   return (
     <div className="flex flex-col gap-5">
+      <form className="card flex flex-wrap items-end gap-3 p-4" action="/admin/trabajos">
+        <label className="field min-w-44 flex-1">
+          <span>Tipo de tablero (QR)</span>
+          <select name="qr" defaultValue={f.qr ?? ""}>
+            <option value="">Todos los tipos</option>
+            {qrs.map((q) => (
+              <option key={q.id} value={q.id}>
+                {q.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field min-w-40">
+          <span>Estado</span>
+          <select name="estado" defaultValue={f.estado}>
+            {ESTADOS.map((e) => (
+              <option key={e.key} value={e.key}>
+                {e.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field min-w-36">
+          <span>Nivel</span>
+          <select name="nivel" defaultValue={f.nivel ?? ""}>
+            <option value="">Todos</option>
+            {JOB_LEVELS.map((l) => (
+              <option key={l.key} value={l.key}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field min-w-40 flex-1">
+          <span>Serial, ubicación o técnico</span>
+          <input name="q" defaultValue={f.q ?? ""} placeholder="Ej: TC-014" />
+        </label>
+        {f.tablero && <input type="hidden" name="tablero" value={f.tablero} />}
+        <button className="btn btn-primary">Filtrar</button>
+        {(f.qr || f.tablero || f.nivel || f.q || f.estado !== "pendientes") && (
+          <Link href="/admin/trabajos" className="btn">
+            Limpiar
+          </Link>
+        )}
+      </form>
+
+      {f.tablero && (
+        <p className="flex flex-wrap items-center gap-2 text-sm">
+          Historial del tablero{" "}
+          <span className="rounded-full bg-brand/10 px-3 py-1 font-medium text-brand">
+            <span className="font-mono">{board?.serial ?? "quitado"}</span>
+            {board?.name ? ` · ${board.name}` : ""}
+          </span>
+          <Link
+            href={`/admin/trabajos?estado=${f.estado}${f.qr ? `&qr=${f.qr}` : ""}`}
+            className="inline-flex items-center gap-1 text-muted underline"
+          >
+            <X size={14} /> quitar
+          </Link>
+          {board && (
+            <Link href={`/admin/qr/${board.qr_id}/tableros`} className="text-brand underline">
+              ver tableros de este tipo
+            </Link>
+          )}
+        </p>
+      )}
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Kpi n={`${done.length} de ${recent.length}`} label="realizados (30 días)" />
         <Kpi n={String(pending.length)} label="pendientes" tone={pending.length ? "warn" : undefined} />
         <Kpi n={avg === null ? "—" : formatHours(avg)} label="tiempo promedio de atención" />
-        <Kpi
-          n={String(recent.filter((j) => j.status === "parcial" || j.status === "no_realizado").length)}
-          label="parciales o no realizados"
-        />
+        <Kpi n={String(recent.filter((j) => j.status === "parcial" || j.status === "no_realizado").length)} label="parciales o no realizados" />
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {TABS.map((t) => (
-          <Link
-            key={t.key}
-            href={`/admin/trabajos?estado=${t.key}`}
-            className={`rounded-full border px-3 py-1 text-sm ${
-              tab === t.key ? "border-brand bg-brand text-white" : "border-line bg-surface text-muted hover:bg-bg"
-            }`}
-          >
-            {t.label}
-          </Link>
-        ))}
+      {byType.size > 1 && (
+        <div className="card overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-line text-xs text-muted">
+              <tr>
+                <th className="p-3">Tipo de tablero</th>
+                <th className="p-3 text-right">Pendientes</th>
+                <th className="p-3 text-right">Realizados</th>
+                <th className="p-3 text-right">Parciales / no realizados</th>
+                <th className="p-3 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {[...byType.entries()].map(([key, t]) => (
+                <tr key={key}>
+                  <td className="p-3">
+                    {key.startsWith("x:") ? (
+                      t.title
+                    ) : (
+                      <Link href={`/admin/trabajos?qr=${key}&estado=todos`} className="font-medium text-brand hover:underline">
+                        {t.title}
+                      </Link>
+                    )}
+                  </td>
+                  <td className={`p-3 text-right ${t.open ? "font-medium text-warn-fg" : ""}`}>{t.open}</td>
+                  <td className="p-3 text-right">{t.done}</td>
+                  <td className={`p-3 text-right ${t.bad ? "text-danger" : ""}`}>{t.bad}</td>
+                  <td className="p-3 text-right text-muted">{t.total}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted">
+          {rows.length} trabajo{rows.length === 1 ? "" : "s"}
+          {rows.length >= 3000 ? " (se muestran los 3000 más recientes)" : ""}
+        </p>
+        { }
+        <a href={exportHref} className="btn" download>
+          <Download size={16} /> Exportar no realizados{f.qr || f.tablero || f.nivel ? " (filtrados)" : ""}
+        </a>
       </div>
 
       {!rows.length ? (
-        <div className="card p-10 text-center text-muted">
-          {tab === "pendientes" ? "No hay trabajos pendientes." : "No hay trabajos aquí."}
-        </div>
+        <div className="card p-10 text-center text-muted">No hay trabajos con estos filtros.</div>
       ) : (
         <ul className="card divide-y divide-line">
           {rows.map((j) => {
@@ -141,7 +267,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
                       {j.qr_title ?? "Tablero"}
                     </span>
                     <span className="block truncate text-sm text-muted">
-                      {JOB_LEVEL_LABEL[j.level]}
+                      {isJobLevel(j.level) ? JOB_LEVEL_LABEL[j.level] : j.level}
                       {j.board_location ? ` · ${j.board_location}` : ""} · creado {fecha(j.created_at)}
                     </span>
                   </span>

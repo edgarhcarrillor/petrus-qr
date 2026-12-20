@@ -1,4 +1,5 @@
 import { Check, Minus } from "lucide-react";
+import { boardsLabel } from "@/lib/boards";
 import type { AccountState } from "@/lib/account";
 import { CONTACT_EMAIL, fechaCorta, packageLabel, PHASE_LABEL, todayCL } from "@/lib/billing";
 import { clp, features, quote, remainingMonths, TERM_LABEL, type Pricing } from "@/lib/pricing";
@@ -52,6 +53,7 @@ export function Membership({
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">Tu paquete</p>
             <p className="mt-1 text-2xl font-semibold">{packageLabel(a.max_qr)}</p>
+            <p className="text-sm font-medium">{boardsLabel(a.boards_per_qr)}</p>
             <p className="text-sm text-muted">
               {a.company}
               {term && !unlimited ? ` · plazo ${term.label.toLowerCase()}${a.discount_pct ? ` (−${a.discount_pct}%)` : ""}` : ""}

@@ -4,12 +4,14 @@ import { requireAccount } from "@/lib/account";
 import { CONTACT_EMAIL, packageLabel } from "@/lib/billing";
 import { SubmitButton } from "@/components/submit-button";
 import { createQr } from "../actions";
+import { boardsUnlimited } from "@/lib/boards";
+import { BoardsFileField } from "./boards-file-field";
 
 export const metadata = { title: "Nuevo QR" };
 
 export default function NuevoQr() {
   return (
-    <div className="mx-auto max-w-lg">
+    <div className="mx-auto max-w-xl">
       <Link href="/admin" className="text-sm text-muted hover:underline">
         ← Mis QR
       </Link>
@@ -84,6 +86,7 @@ async function NewQrForm() {
           </span>
           <textarea name="description" rows={3} maxLength={1000} placeholder="Ubicación, cliente, notas…" />
         </label>
+        <BoardsFileField limit={boardsUnlimited(account.boards_per_qr) ? null : account.boards_per_qr} />
         <p className="text-sm text-muted">
           Al crearlo se genera un código fijo. Después le subes el contenido (planos, foto, link o
           texto) y lo puedes cambiar cuando quieras sin reimprimir el QR.

@@ -5,19 +5,34 @@ import { Camera, CheckCircle2, ClipboardCheck, Image as ImageIcon, X } from "luc
 import { JOB_LEVEL_LABEL, JOB_PHOTOS_MAX, type JobLevel, type TaskState } from "@/lib/jobs";
 import { shrinkImage } from "@/lib/shrink-image";
 
-export type BannerJob = { id: string; level: JobLevel; instructions: string | null; checklist: string[]; created: string };
+export type BannerJob = {
+  id: string;
+  serial: string | null;
+  location: string | null;
+  level: JobLevel;
+  instructions: string | null;
+  checklist: string[];
+  created: string;
+};
+
+const jobBoard = (j: BannerJob) => [j.serial, j.location].filter(Boolean).join(" · ") || null;
 
 const NAME_KEY = "petrus-qr:tecnico";
 
 /**
- * Franja verde bajo el encabezado del visor cuando el tablero tiene trabajos
- * de mantenimiento pendientes. El técnico abre uno y lo cierra con su nombre,
- * fotos de antes y después y el resultado de cada tarea.
+ * Franja verde bajo el encabezado del visor cuando hay trabajos de
+ * mantenimiento pendientes en tableros de este tipo (todos comparten el QR).
+ * El técnico busca el serial del tablero donde está, abre su trabajo y lo
+ * cierra con su nombre, fotos de antes y después y el resultado de cada tarea.
  */
-export function JobBanner({ slug, board, jobs }: { slug: string; board: string | null; jobs: BannerJob[] }) {
+export function JobBanner({ slug, jobs }: { slug: string; jobs: BannerJob[] }) {
   const [open, setOpen] = useState<BannerJob | "list" | null>(null);
   const [closed, setClosed] = useState<Set<string>>(new Set());
+  const [find, setFind] = useState("");
   const left = jobs.filter((j) => !closed.has(j.id));
+  const q = find.trim().toUpperCase();
+  const found = q ? left.filter((j) => [j.serial, j.location].some((v) => v?.toUpperCase().includes(q))) : left;
+  const boards = new Set(left.map((j) => j.serial ?? j.id)).size;
   if (!left.length && !open) return null;
 
   return (
@@ -30,30 +45,50 @@ export function JobBanner({ slug, board, jobs }: { slug: string; board: string |
         >
           <ClipboardCheck size={18} className="shrink-0" />
           <span className="min-w-0 flex-1 truncate">
-            {left.length === 1 ? "Trabajo planificado" : `${left.length} trabajos planificados`} en este tablero
-            {board ? ` · ${board}` : ""}
+            {left.length === 1
+              ? `Trabajo planificado${left[0].serial ? ` · tablero ${left[0].serial}` : ""}`
+              : `${left.length} trabajos planificados${boards > 1 ? ` en ${boards} tableros` : ""}`}
           </span>
           <span className="shrink-0 rounded-full bg-white/20 px-2.5 py-0.5 text-xs">Ver</span>
         </button>
       )}
       {open === "list" && (
         <Sheet title="Trabajos planificados" onClose={() => setOpen(null)}>
-          <ul className="flex flex-col gap-2 p-4">
-            {left.map((j) => (
-              <li key={j.id}>
-                <button type="button" onClick={() => setOpen(j)} className="w-full rounded-lg border border-neutral-300 p-3 text-left hover:bg-neutral-50">
-                  <span className="block font-medium">{JOB_LEVEL_LABEL[j.level]}</span>
-                  <span className="block text-xs text-neutral-500">Desde {j.created} · {j.checklist.length} tareas</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="flex flex-col gap-3 overflow-y-auto p-4">
+            <p className="text-sm text-neutral-600">Elige el tablero donde estás: busca el serial que aparece en su placa.</p>
+            {left.length > 4 && (
+              <input
+                value={find}
+                onChange={(e) => setFind(e.target.value)}
+                placeholder="Serial del tablero, ej. TC-014"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                className="rounded-lg border border-neutral-300 px-3 py-2.5 text-base outline-none focus:border-brand"
+              />
+            )}
+            <ul className="flex flex-col gap-2">
+              {found.map((j) => (
+                <li key={j.id}>
+                  <button type="button" onClick={() => setOpen(j)} className="w-full rounded-lg border border-neutral-300 p-3 text-left hover:bg-neutral-50">
+                    <span className="block font-medium">
+                      {j.serial ? <span className="font-mono">{j.serial}</span> : "Tablero sin serial"}
+                      <span className="font-normal text-neutral-500"> · {JOB_LEVEL_LABEL[j.level]}</span>
+                    </span>
+                    <span className="block text-xs text-neutral-500">
+                      {j.location ? `${j.location} · ` : ""}desde {j.created} · {j.checklist.length} tareas
+                    </span>
+                  </button>
+                </li>
+              ))}
+              {!found.length && <li className="text-sm text-neutral-500">Ningún trabajo pendiente con ese serial.</li>}
+            </ul>
+          </div>
         </Sheet>
       )}
       {open && open !== "list" && (
         <JobForm
           slug={slug}
-          board={board}
           job={open}
           onClose={() => setOpen(null)}
           onDone={() => setClosed((c) => new Set(c).add(open.id))}
@@ -93,13 +128,11 @@ type Shot = { blob: Blob; url: string };
 
 function JobForm({
   slug,
-  board,
   job,
   onClose,
   onDone,
 }: {
   slug: string;
-  board: string | null;
   job: BannerJob;
   onClose: () => void;
   onDone: () => void;
@@ -121,6 +154,7 @@ function JobForm({
   });
 
   const unmarked = states.filter((s) => !s).length;
+  const board = jobBoard(job);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -168,8 +202,8 @@ function JobForm({
       ) : (
         <form onSubmit={submit} className="flex flex-col gap-5 overflow-y-auto p-4">
           <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
-            {board && <p className="font-semibold">{board}</p>}
-            <p>Planificado desde el {job.created}.</p>
+            {board && <p className="font-semibold">Tablero {board}</p>}
+            <p>Planificado desde el {job.created}.{job.serial ? " Revisa que el serial coincida con la placa del tablero." : ""}</p>
             {job.instructions && <p className="mt-1 whitespace-pre-wrap">{job.instructions}</p>}
           </div>
 

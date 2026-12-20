@@ -6,6 +6,8 @@ import { REPORT_CATEGORY, REPORT_PHOTO_MAX_BYTES, type ReportCategory } from "@/
 import { shrinkImage } from "@/lib/shrink-image";
 import { readViewer } from "./viewer-bus";
 
+type ReportBoard = { serial: string; name: string | null; location: string | null };
+
 const NAME_KEY = "petrus-qr:tecnico";
 
 /**
@@ -13,7 +15,7 @@ const NAME_KEY = "petrus-qr:tecnico";
  * del plano (retroalimentación de terreno). Llega con la marquilla buscada y
  * la hoja que estaba mirando. La foto se reduce en el teléfono antes de subir.
  */
-export function ReportButton({ slug, boardSerial }: { slug: string; boardSerial?: string | null }) {
+export function ReportButton({ slug, boards }: { slug: string; boards: ReportBoard[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -25,13 +27,17 @@ export function ReportButton({ slug, boardSerial }: { slug: string; boardSerial?
         <MessageSquareWarning size={15} />
         Reportar
       </button>
-      {open && <ReportDialog slug={slug} boardSerial={boardSerial ?? null} onClose={() => setOpen(false)} />}
+      {open && <ReportDialog slug={slug} boards={boards} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function ReportDialog({ slug, boardSerial, onClose }: { slug: string; boardSerial: string | null; onClose: () => void }) {
+function ReportDialog({ slug, boards, onClose }: { slug: string; boards: ReportBoard[]; onClose: () => void }) {
   const [ctx] = useState(readViewer);
+  // Si el tipo tiene un solo tablero, ya viene elegido.
+  const [serial, setSerial] = useState(boards.length === 1 ? boards[0].serial : "");
+  const typed = serial.trim().toUpperCase();
+  const board = typed ? boards.find((b) => b.serial.toUpperCase() === typed) : undefined;
   const [category, setCategory] = useState<ReportCategory | null>(null);
   const [photo, setPhoto] = useState<{ blob: Blob; url: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -152,13 +158,30 @@ function ReportDialog({ slug, boardSerial, onClose }: { slug: string; boardSeria
                 <input
                   id="r-serial"
                   name="board_serial"
-                  defaultValue={boardSerial ?? ""}
+                  value={serial}
+                  onChange={(e) => setSerial(e.target.value)}
+                  list={boards.length ? "r-serials" : undefined}
                   maxLength={60}
                   autoCapitalize="characters"
                   autoCorrect="off"
                   spellCheck={false}
                   placeholder="Placa del tablero"
                 />
+                {boards.length > 0 && (
+                  <datalist id="r-serials">
+                    {boards.map((b) => (
+                      <option key={b.serial} value={b.serial}>
+                        {[b.name, b.location].filter(Boolean).join(" · ")}
+                      </option>
+                    ))}
+                  </datalist>
+                )}
+                {board && (board.name || board.location) && (
+                  <p className="mt-1 text-xs text-ok">{[board.name, board.location].filter(Boolean).join(" · ")}</p>
+                )}
+                {typed && boards.length > 0 && !board && (
+                  <p className="mt-1 text-xs text-amber-700">No está en la lista de tableros de este plano. Revisa la placa.</p>
+                )}
               </div>
               <div className="field">
                 <label htmlFor="r-marquilla">Marquilla o tag</label>

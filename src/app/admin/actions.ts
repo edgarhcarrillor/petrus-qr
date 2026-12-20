@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { saveBoards } from "@/lib/boards-import";
 import { friendlyDbError, requireAccount } from "@/lib/account";
 import { requireUser } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -20,6 +21,16 @@ export type ActionResult = { ok: true } | { ok: false; error: string };
 
 function clean(v: FormDataEntryValue | null, max: number) {
   return String(v ?? "").trim().slice(0, max);
+}
+
+function parseBoardsField(v: FormDataEntryValue | null): unknown[] | null {
+  if (typeof v !== "string" || !v) return null;
+  try {
+    const parsed = JSON.parse(v);
+    return Array.isArray(parsed) && parsed.length ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function createQr(formData: FormData) {
@@ -47,6 +58,12 @@ export async function createQr(formData: FormData) {
     }
     if (!error && data) {
       revalidatePath("/admin");
+      // Tableros cargados en el mismo formulario (CSV o Excel leído en el navegador).
+      const boards = parseBoardsField(formData.get("boards"));
+      if (boards) {
+        const r = await saveBoards(supabase, user.id, account.boards_per_qr, data.id, boards);
+        if (!r.ok) redirect(`/admin/qr/${data.id}/tableros?error=${encodeURIComponent(r.error)}`);
+      }
       redirect(`/admin/qr/${data.id}`);
     }
     if (error?.code === "P0001") redirect("/admin/nuevo"); // límite del paquete
@@ -65,8 +82,6 @@ export async function updateQrMeta(qrId: string, formData: FormData): Promise<Ac
       title,
       description: clean(formData.get("description"), 1000) || null,
       client_label: clean(formData.get("client_label"), 80) || null,
-      board_serial: clean(formData.get("board_serial"), 60).toUpperCase() || null,
-      board_location: clean(formData.get("board_location"), 160) || null,
       show_logo: formData.get("show_logo") === "on",
       search_enabled: formData.get("search_enabled") === "on",
       feedback_enabled: formData.get("feedback_enabled") === "on",

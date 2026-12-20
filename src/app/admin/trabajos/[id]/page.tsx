@@ -58,6 +58,14 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
         <p className="text-sm text-muted">
           {JOB_LEVEL_LABEL[j.level]}
           {j.board_location ? ` · ${j.board_location}` : ""}
+          {j.board_id && (
+            <>
+              {" · "}
+              <Link href={`/admin/trabajos?tablero=${j.board_id}&estado=todos`} className="text-brand underline">
+                historial del tablero
+              </Link>
+            </>
+          )}
           {j.qr_id ? (
             <>
               {" · "}

@@ -1,3 +1,4 @@
+import { BOARD_PLAN_SIZES, UNLIMITED_BOARDS } from "@/lib/boards";
 import { DEFAULT_PRICING, FEATURE_INFO, TERM_LABEL, TERM_MONTHS } from "@/lib/pricing";
 
 const FEATURE_FIELD = { logo: "feat_logo", search: "feat_search", feedback: "feat_feedback", jobs: "feat_jobs" } as const;
@@ -5,6 +6,7 @@ const FEATURE_FIELD = { logo: "feat_logo", search: "feat_search", feedback: "fea
 /** Campos comunes del paquete: planos, funciones incluidas y plazo. */
 export function PackageFields({
   maxQr = 20,
+  boardsPerQr = 20,
   featSearch = true,
   featLogo = true,
   featFeedback = false,
@@ -13,6 +15,7 @@ export function PackageFields({
   termMonths = 12,
 }: {
   maxQr?: number;
+  boardsPerQr?: number;
   featSearch?: boolean;
   featLogo?: boolean;
   featFeedback?: boolean;
@@ -23,7 +26,7 @@ export function PackageFields({
   const on = { logo: featLogo, search: featSearch, feedback: featFeedback, jobs: featJobs };
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <label className="field">
           <span>Planos incluidos (máximo de QR)</span>
           <input name="max_qr" type="number" min={1} max={10000} defaultValue={maxQr} required list="package-sizes" />
@@ -32,6 +35,16 @@ export function PackageFields({
               <option key={t.maxQr} value={t.maxQr} />
             ))}
           </datalist>
+        </label>
+        <label className="field">
+          <span>Tableros por QR</span>
+          <input name="boards_per_qr" type="number" min={1} max={100000} defaultValue={boardsPerQr} required list="board-sizes" />
+          <datalist id="board-sizes">
+            {[...BOARD_PLAN_SIZES, UNLIMITED_BOARDS].map((n) => (
+              <option key={n} value={n} label={n === UNLIMITED_BOARDS ? "Sin límite" : undefined} />
+            ))}
+          </datalist>
+          <span className="text-xs text-muted">Tableros físicos que comparten un mismo QR. {UNLIMITED_BOARDS} = sin límite.</span>
         </label>
         <label className="field">
           <span>Plazo</span>

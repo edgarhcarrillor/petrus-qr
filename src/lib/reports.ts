@@ -13,6 +13,8 @@ export type FieldReport = {
   version_id: string | null;
   category: ReportCategory;
   board_serial: string | null;
+  /** Tablero de la lista del QR con ese serial (migración 0013). */
+  board_id: string | null;
   marquilla: string | null;
   page_label: string | null;
   message: string;

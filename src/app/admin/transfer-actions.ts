@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAccount } from "@/lib/account";
+import { boardsUnlimited } from "@/lib/boards";
 import { accountCode, parseAccountCode } from "@/lib/account-code";
 import { BUCKET } from "@/lib/constants";
 import { appUrl, emailLayout, sendEmail } from "@/lib/email";
@@ -147,13 +148,24 @@ export async function acceptTransfer(transferId: string): Promise<Result> {
     };
   }
 
-  // Archivos que usa el QR: hojas, original, índice del buscador y fotos de avisos.
-  const [versions, reports] = await Promise.all([
+  // El QR llega con sus tableros: deben caber en el plan de quien recibe.
+  const { count: boardCount } = await db.from("boards").select("id", { count: "exact", head: true }).eq("qr_id", t.qr_id);
+  if (!boardsUnlimited(account.boards_per_qr) && (boardCount ?? 0) > account.boards_per_qr) {
+    return {
+      ok: false,
+      error: `Este QR tiene ${boardCount} tableros y tu plan permite ${account.boards_per_qr} por QR. Amplía el plan en «Mi cuenta» antes de aceptar.`,
+    };
+  }
+
+  // Archivos que usa el QR: hojas, original, índice del buscador y fotos de avisos y trabajos.
+  const [versions, reports, jobs] = await Promise.all([
     db.from("qr_versions").select("pages, original_path, index_path").eq("qr_id", t.qr_id),
     db.from("field_reports").select("photo_path").eq("qr_id", t.qr_id),
+    db.from("work_orders").select("before_photos, after_photos").eq("qr_id", t.qr_id),
   ]);
   const oldQr = `${t.from_owner}/${t.qr_id}/`;
   const oldAvisos = `${t.from_owner}/avisos/`;
+  const oldJobs = `${t.from_owner}/trabajos/`;
   const paths = new Set<string>();
   for (const v of versions.data ?? []) {
     for (const p of (v.pages ?? []) as PageRef[]) paths.add(p.path);
@@ -161,6 +173,7 @@ export async function acceptTransfer(transferId: string): Promise<Result> {
     if (v.index_path) paths.add(v.index_path);
   }
   for (const r of reports.data ?? []) if (r.photo_path) paths.add(r.photo_path);
+  for (const j of jobs.data ?? []) for (const p of [...(j.before_photos ?? []), ...(j.after_photos ?? [])]) paths.add(p);
   const moves = [...paths]
     .map((from) => ({
       from,
@@ -168,7 +181,9 @@ export async function acceptTransfer(transferId: string): Promise<Result> {
         ? `${t.to_owner}/${t.qr_id}/${from.slice(oldQr.length)}`
         : from.startsWith(oldAvisos)
           ? `${t.to_owner}/avisos/${from.slice(oldAvisos.length)}`
-          : null,
+          : from.startsWith(oldJobs)
+            ? `${t.to_owner}/trabajos/${from.slice(oldJobs.length)}`
+            : null,
     }))
     .filter((m): m is { from: string; to: string } => !!m.to);
 

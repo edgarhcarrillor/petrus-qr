@@ -15,8 +15,9 @@ cuando quieras sin reimprimir el QR.
 | `/v/<slug>/aviso` | POST: aviso de un técnico (retroalimentación de terreno, si la cuenta la tiene). Foto opcional al bucket privado. |
 | `/` | Página promocional + formulario de contacto (tabla `leads`). El logo del visor enlaza aquí con `?ref=<slug>` («Compartir Petrus QR»). |
 | `/admin` | Panel (requiere login): crear QR, publicar contenido, historial, estadísticas, descargar QR en PNG/SVG. |
-| `/admin/avisos` | Avisos de los técnicos: Nuevo → Leído → En reparación → Solucionado. «Solucionado» exige qué se hizo y quién; todo queda en el historial. |
-| `/admin/trabajos` | Trabajos de mantenimiento por tablero (menor / medio / mayor). El técnico los cierra en el visor (`POST /v/<slug>/trabajo`) con fotos de antes y después. Tiempo de atención según horario (24 h, diurno, nocturno). Exporta los no realizados a CSV. |
+| `/admin/avisos` | Avisos de los técnicos: Nuevo → Leído → En reparación → Solucionado. «Solucionado» exige qué se hizo y quién; todo queda en el historial. Separados por QR (selector y resumen por QR) y por tablero (`?qr=…&tablero=…`). |
+| `/admin/qr/<id>/tableros` | Tableros físicos de un QR (un QR = un tipo de tablero con un plano). Serial, nombre, ubicación y observación; a mano o por CSV / Excel .xlsx (plantilla en `/admin/tableros/plantilla`; también al crear el QR en `/admin/nuevo`). Columna de avisos abiertos y trabajos pendientes por tablero. Límite por QR según el plan (`accounts.boards_per_qr`). |
+| `/admin/trabajos` | Trabajos de mantenimiento por tablero físico (niveles 1, 2 y 3), creados para todos o algunos tableros de uno o varios QR. Filtros por tipo, tablero, estado y nivel. El técnico elige el serial en el visor y lo cierra (`POST /v/<slug>/trabajo`) con fotos de antes y después. Tiempo de atención según horario (24 h, diurno, nocturno). Exporta los no realizados a CSV. |
 | `/cuenta/correo` | Confirma el cambio de correo de acceso (enlace firmado de 24 h enviado al correo nuevo). |
 | `/login` | Acceso al panel. |
 

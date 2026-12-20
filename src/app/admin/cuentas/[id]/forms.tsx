@@ -56,6 +56,7 @@ export function EditAccountForm({ account: a }: { account: Account }) {
       </div>
       <PackageFields
         maxQr={a.max_qr}
+        boardsPerQr={a.boards_per_qr}
         featSearch={a.feat_search}
         featLogo={a.feat_logo}
         featFeedback={a.feat_feedback}

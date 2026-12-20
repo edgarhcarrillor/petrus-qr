@@ -9,6 +9,8 @@ export type WorkOrder = {
   id: string;
   owner_id: string;
   qr_id: string | null;
+  /** Tablero físico (migración 0013). null = trabajo antiguo o tablero quitado. */
+  board_id: string | null;
   qr_title: string | null;
   board_serial: string | null;
   board_location: string | null;
@@ -57,9 +59,9 @@ const MAYOR = [
 ];
 
 export const JOB_LEVELS: { key: JobLevel; label: string; detail: string; tasks: string[] }[] = [
-  { key: "menor", label: "Mantenimiento menor", detail: "Inspección y limpieza.", tasks: MENOR },
-  { key: "medio", label: "Mantenimiento medio", detail: "Preventivo con mediciones. Incluye lo del menor.", tasks: [...MENOR, ...MEDIO] },
-  { key: "mayor", label: "Mantenimiento mayor", detail: "Normalización según plano. Incluye lo del medio.", tasks: [...MENOR, ...MEDIO, ...MAYOR] },
+  { key: "menor", label: "Nivel 1 · Menor", detail: "Inspección y limpieza.", tasks: MENOR },
+  { key: "medio", label: "Nivel 2 · Medio", detail: "Preventivo con mediciones. Incluye el nivel 1.", tasks: [...MENOR, ...MEDIO] },
+  { key: "mayor", label: "Nivel 3 · Mayor", detail: "Normalización según plano. Incluye los niveles 1 y 2.", tasks: [...MENOR, ...MEDIO, ...MAYOR] },
 ];
 
 export const JOB_LEVEL_LABEL = Object.fromEntries(JOB_LEVELS.map((l) => [l.key, l.label])) as Record<JobLevel, string>;

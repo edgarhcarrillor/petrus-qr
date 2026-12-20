@@ -17,6 +17,8 @@ export type Account = {
   feat_feedback: boolean;
   /** Trabajos de mantenimiento (migración 0012). */
   feat_jobs: boolean;
+  /** Máximo de tableros físicos por QR (migración 0013). 10 000 o más = sin límite. */
+  boards_per_qr: number;
   /** 'pendiente' = creada, esperando el pago (no entra ni edita). */
   status: "pendiente" | "activa";
   term_months: number;
@@ -76,6 +78,7 @@ export async function requireAccount() {
     adjust_service: false,
     feat_feedback: false,
     feat_jobs: false,
+    boards_per_qr: 0,
     status: "pendiente",
     term_months: 12,
     discount_pct: 0,

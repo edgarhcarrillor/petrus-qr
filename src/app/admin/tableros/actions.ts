@@ -1,80 +1,97 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { friendlyDbError, requireAccount } from "@/lib/account";
-import { BOARDS_MAX_ROWS, type BoardRow } from "@/lib/boards-csv";
-import { newSlug } from "@/lib/slug";
+import { requireAccount } from "@/lib/account";
+import { normSerial, type BoardRow } from "@/lib/boards-csv";
+import { boardsLimitError, saveBoards, type ImportResult } from "@/lib/boards-import";
+import { boardsUnlimited } from "@/lib/boards";
+import { createAdminClient } from "@/lib/supabase/admin";
 
-export type ImportResult = { ok: true; created: number; updated: number } | { ok: false; error: string };
+export type BoardResult = { ok: true; message: string } | { ok: false; error: string };
+export type { ImportResult };
 
+const UUID_RE = /^[0-9a-f-]{36}$/i;
 const cut = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
-/**
- * Importa tableros (ya leídos del CSV en el navegador; aquí se validan otra
- * vez). Si el serial ya existe en la cuenta, actualiza ese tablero; si no,
- * crea un QR nuevo. No deja pasar del límite de planos del paquete.
- */
-export async function importBoards(input: BoardRow[]): Promise<ImportResult> {
+/** Cuenta que puede editar + el QR (RLS: solo si es suyo). */
+async function editableQr(qrId: string) {
   const { supabase, user, account } = await requireAccount();
-  if (account.is_superadmin) return { ok: false, error: "La cuenta de administración no tiene tableros" };
-  if (!account.editable) return { ok: false, error: "Tu cuenta está en solo lectura por un pago pendiente." };
-  if (!Array.isArray(input) || !input.length) return { ok: false, error: "No hay tableros para importar" };
-  if (input.length > BOARDS_MAX_ROWS) return { ok: false, error: `Máximo ${BOARDS_MAX_ROWS} tableros por archivo` };
+  if (account.is_superadmin) return { error: "La cuenta de administración no tiene tableros" } as const;
+  if (!account.editable) return { error: "Tu cuenta está en solo lectura por un pago pendiente." } as const;
+  if (!UUID_RE.test(qrId)) return { error: "QR inválido" } as const;
+  const { data: qr } = await supabase.from("qr_codes").select("id, title").eq("id", qrId).maybeSingle();
+  if (!qr) return { error: "QR no encontrado" } as const;
+  return { supabase, user, account, qr } as const;
+}
 
-  const rows = input
-    .map((r) => ({
-      title: cut(r?.title, 120),
-      serial: cut(r?.serial, 60).toUpperCase() || null,
-      location: cut(r?.location, 160) || null,
-      notes: cut(r?.notes, 1000) || null,
-    }))
-    .filter((r) => r.title);
+function refresh(qrId: string) {
+  revalidatePath(`/admin/qr/${qrId}`);
+  revalidatePath(`/admin/qr/${qrId}/tableros`);
+  revalidatePath("/admin/trabajos/nuevo");
+}
 
-  // Tableros que ya existen (por serial) en esta cuenta.
-  const { data: existing, error: exErr } = await supabase.from("qr_codes").select("id, board_serial");
-  if (exErr) return { ok: false, error: exErr.message };
-  const bySerial = new Map((existing ?? []).filter((q) => q.board_serial).map((q) => [q.board_serial!.toUpperCase(), q.id]));
+/** Importa los tableros de un QR (leídos del CSV o Excel en el navegador). */
+export async function importBoards(qrId: string, input: BoardRow[]): Promise<ImportResult> {
+  const c = await editableQr(qrId);
+  if ("error" in c) return { ok: false, error: c.error! };
+  const r = await saveBoards(c.supabase, c.user.id, c.account.boards_per_qr, qrId, input);
+  if (r.ok) refresh(qrId);
+  return r;
+}
 
-  const toUpdate = rows.filter((r) => r.serial && bySerial.has(r.serial));
-  const toCreate = rows.filter((r) => !r.serial || !bySerial.has(r.serial));
+function fields(fd: FormData) {
+  return {
+    serial: normSerial(fd.get("serial")),
+    name: cut(fd.get("name"), 120) || null,
+    location: cut(fd.get("location"), 160) || null,
+    notes: cut(fd.get("notes"), 1000) || null,
+  };
+}
 
-  const free = account.max_qr - (existing?.length ?? 0);
-  if (toCreate.length > free) {
-    return {
-      ok: false,
-      error: `El archivo crearía ${toCreate.length} tableros nuevos y tu paquete tiene ${Math.max(0, free)} libres. Amplía el paquete en «Mi cuenta» o importa menos filas.`,
-    };
-  }
+/** Agrega un tablero a mano. */
+export async function addBoard(qrId: string, _prev: BoardResult | null, fd: FormData): Promise<BoardResult> {
+  const c = await editableQr(qrId);
+  if ("error" in c) return { ok: false, error: c.error! };
+  const f = fields(fd);
+  if (!f.serial) return { ok: false, error: "Falta el serial del tablero" };
 
-  for (const r of toUpdate) {
-    const { error } = await supabase
-      .from("qr_codes")
-      .update({ title: r.title, board_location: r.location, description: r.notes })
-      .eq("id", bySerial.get(r.serial!)!);
-    if (error) return { ok: false, error: friendlyDbError(error) };
-  }
+  const { count } = await c.supabase.from("boards").select("id", { count: "exact", head: true }).eq("qr_id", qrId);
+  const perQr = c.account.boards_per_qr;
+  if (!boardsUnlimited(perQr) && (count ?? 0) + 1 > perQr) return { ok: false, error: boardsLimitError(perQr, (count ?? 0) + 1) };
 
-  // Crea en tandas; reintenta si choca un código (slug) por azar.
-  for (let i = 0; i < toCreate.length; i += 100) {
-    const chunk = toCreate.slice(i, i + 100);
-    let done = false;
-    for (let attempt = 0; attempt < 3 && !done; attempt++) {
-      const { error } = await supabase.from("qr_codes").insert(
-        chunk.map((r) => ({
-          owner_id: user.id,
-          slug: newSlug(),
-          title: r.title,
-          board_serial: r.serial,
-          board_location: r.location,
-          description: r.notes,
-        })),
-      );
-      if (!error) done = true;
-      else if (error.code !== "23505") return { ok: false, error: friendlyDbError(error) };
-    }
-    if (!done) return { ok: false, error: "No se pudieron generar códigos únicos. Intenta de nuevo." };
-  }
+  const { error } = await createAdminClient().from("boards").insert({ ...f, owner_id: c.user.id, qr_id: qrId });
+  if (error) return { ok: false, error: error.code === "23505" ? `El serial ${f.serial} ya existe en este QR` : error.message };
+  refresh(qrId);
+  return { ok: true, message: `Tablero ${f.serial} agregado` };
+}
 
-  revalidatePath("/admin");
-  return { ok: true, created: toCreate.length, updated: toUpdate.length };
+/** Edita serial, nombre, ubicación u observación de un tablero. */
+export async function updateBoard(qrId: string, boardId: string, _prev: BoardResult | null, fd: FormData): Promise<BoardResult> {
+  const c = await editableQr(qrId);
+  if ("error" in c) return { ok: false, error: c.error! };
+  if (!UUID_RE.test(boardId)) return { ok: false, error: "Tablero inválido" };
+  const f = fields(fd);
+  if (!f.serial) return { ok: false, error: "Falta el serial del tablero" };
+  const { data, error } = await createAdminClient()
+    .from("boards")
+    .update(f)
+    .eq("id", boardId)
+    .eq("qr_id", qrId)
+    .eq("owner_id", c.user.id)
+    .select("id");
+  if (error) return { ok: false, error: error.code === "23505" ? `El serial ${f.serial} ya existe en este QR` : error.message };
+  if (!data?.length) return { ok: false, error: "Tablero no encontrado" };
+  refresh(qrId);
+  return { ok: true, message: "Guardado" };
+}
+
+/** Quita un tablero. Sus trabajos y avisos se conservan (con el serial guardado). */
+export async function deleteBoard(qrId: string, boardId: string): Promise<BoardResult> {
+  const c = await editableQr(qrId);
+  if ("error" in c) return { ok: false, error: c.error! };
+  if (!UUID_RE.test(boardId)) return { ok: false, error: "Tablero inválido" };
+  const { error } = await createAdminClient().from("boards").delete().eq("id", boardId).eq("qr_id", qrId).eq("owner_id", c.user.id);
+  if (error) return { ok: false, error: error.message };
+  refresh(qrId);
+  return { ok: true, message: "Tablero quitado" };
 }
