@@ -15,7 +15,16 @@ const NAME_KEY = "petrus-qr:tecnico";
  * del plano (retroalimentación de terreno). Llega con la marquilla buscada y
  * la hoja que estaba mirando. La foto se reduce en el teléfono antes de subir.
  */
-export function ReportButton({ slug, boards }: { slug: string; boards: ReportBoard[] }) {
+export function ReportButton({
+  slug,
+  boards,
+  requireSerial = false,
+}: {
+  slug: string;
+  boards: ReportBoard[];
+  /** El dueño pide el N° de serie de la placa (la lista de seriales no llega al visor). */
+  requireSerial?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -27,12 +36,22 @@ export function ReportButton({ slug, boards }: { slug: string; boards: ReportBoa
         <MessageSquareWarning size={15} />
         Reportar
       </button>
-      {open && <ReportDialog slug={slug} boards={boards} onClose={() => setOpen(false)} />}
+      {open && <ReportDialog slug={slug} boards={boards} requireSerial={requireSerial} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function ReportDialog({ slug, boards, onClose }: { slug: string; boards: ReportBoard[]; onClose: () => void }) {
+function ReportDialog({
+  slug,
+  boards,
+  requireSerial,
+  onClose,
+}: {
+  slug: string;
+  boards: ReportBoard[];
+  requireSerial: boolean;
+  onClose: () => void;
+}) {
   const [ctx] = useState(readViewer);
   // Si el tipo tiene un solo tablero, ya viene elegido.
   const [serial, setSerial] = useState(boards.length === 1 ? boards[0].serial : "");
@@ -154,7 +173,7 @@ function ReportDialog({ slug, boards, onClose }: { slug: string; boards: ReportB
 
             <div className="grid grid-cols-2 gap-2">
               <div className="field">
-                <label htmlFor="r-serial">N° de serie del tablero</label>
+                <label htmlFor="r-serial">N° de serie del tablero{requireSerial && " *"}</label>
                 <input
                   id="r-serial"
                   name="board_serial"
@@ -162,6 +181,7 @@ function ReportDialog({ slug, boards, onClose }: { slug: string; boards: ReportB
                   onChange={(e) => setSerial(e.target.value)}
                   list={boards.length ? "r-serials" : undefined}
                   maxLength={60}
+                  required={requireSerial}
                   autoCapitalize="characters"
                   autoCorrect="off"
                   spellCheck={false}
@@ -178,6 +198,9 @@ function ReportDialog({ slug, boards, onClose }: { slug: string; boards: ReportB
                 )}
                 {board && (board.name || board.location) && (
                   <p className="mt-1 text-xs text-ok">{[board.name, board.location].filter(Boolean).join(" · ")}</p>
+                )}
+                {requireSerial && (
+                  <p className="mt-1 text-xs text-neutral-500">Escríbelo tal como aparece en la placa del tablero.</p>
                 )}
                 {typed && boards.length > 0 && !board && (
                   <p className="mt-1 text-xs text-amber-700">No está en la lista de tableros de este plano. Revisa la placa.</p>

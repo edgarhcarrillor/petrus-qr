@@ -10,13 +10,13 @@ cuando quieras sin reimprimir el QR.
 
 | Ruta | Qué hace |
 |---|---|
-| `/q/<slug>` | **Va dentro del QR.** Registra el escaneo y redirige: a la URL si el contenido es un link, o al visor en cualquier otro caso. Respuesta 302 sin caché. |
+| `/q/<slug>` | **Va dentro del QR.** Registra el escaneo y redirige: a la URL si el contenido es un link, o al visor en cualquier otro caso. Respuesta 302 sin caché. Si el QR se reemplazó por estar comprometido, el código viejo queda en `qr_retired_slugs`: cuenta el intento y el visor dice «Este QR fue reemplazado». |
 | `/v/<slug>` | Visor público (sin login). Planos con zoom, una página a la vez. Es el link que se comparte. |
 | `/v/<slug>/aviso` | POST: aviso de un técnico (retroalimentación de terreno, si la cuenta la tiene). Foto opcional al bucket privado. |
 | `/` | Página promocional + formulario de contacto (tabla `leads`). El logo del visor enlaza aquí con `?ref=<slug>` («Compartir Petrus QR»). |
 | `/admin` | Panel (requiere login): crear QR, publicar contenido, historial, estadísticas, descargar QR en PNG/SVG. |
 | `/admin/estructura` | Estructura del cliente: operación (ej: Minera Punta del Cobre) › sitio (Mina A, Planta A… tipo mina/planta) › sector opcional (Superficie, Subterránea). Cada QR va en un sitio o sector (`qr_codes.area_id`); la base mantiene `client_label` = «Operación › Sitio › Sector». «Mis QR» se muestra con ese árbol y avisos/trabajos se filtran por ubicación (`?ubic=op:<id>` o `area:<id>`). |
-| `/admin/avisos` | Avisos de los técnicos: Nuevo → Leído → En reparación → Solucionado. «Solucionado» exige qué se hizo y quién; todo queda en el historial. Separados por QR (selector y resumen por QR) y por tablero (`?qr=…&tablero=…`). |
+| `/admin/avisos` | Avisos de los técnicos: Nuevo → Leído → En reparación → Solucionado. «Solucionado» exige qué se hizo y quién; todo queda en el historial. «Spam» los saca de la bandeja y de los contadores sin borrarlos; alerta si un QR recibe 5+ avisos en 24 h. Por QR se puede exigir el N° de serie de la placa para reportar (`report_serial_required`). Separados por QR (selector y resumen por QR) y por tablero (`?qr=…&tablero=…`). |
 | `/admin/qr/<id>/tableros` | Tableros físicos de un QR (un QR = un tipo de tablero con un plano). Serial, nombre, ubicación y observación; a mano o por CSV / Excel .xlsx (plantilla en `/admin/tableros/plantilla`; también al crear el QR en `/admin/nuevo`). Columna de avisos abiertos y trabajos pendientes por tablero. Límite por QR según el plan (`accounts.boards_per_qr`). |
 | `/admin/trabajos` | Trabajos de mantenimiento por tablero físico (niveles 1, 2 y 3), creados para todos o algunos tableros de uno o varios QR. Filtros por tipo, tablero, estado y nivel. El técnico elige el serial en el visor y lo cierra (`POST /v/<slug>/trabajo`) con fotos de antes y después. Tiempo de atención según horario (24 h, diurno, nocturno). Exporta los no realizados a CSV. |
 | `/cuenta/correo` | Confirma el cambio de correo de acceso (enlace firmado de 24 h enviado al correo nuevo). |

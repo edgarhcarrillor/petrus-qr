@@ -19,6 +19,8 @@ export type PublicQr = {
   featFeedback: boolean;
   /** Trabajos de mantenimiento: el técnico ve y cierra los pendientes del tablero. */
   featJobs: boolean;
+  /** Para reportar hay que escribir el N° de serie de la placa (la lista no se muestra). */
+  serialRequired: boolean;
   /** Solo servidor: nunca se pasa al navegador. */
   ownerId: string;
 };
@@ -29,7 +31,7 @@ export async function getPublicQr(slug: string): Promise<PublicQr | null> {
   const db = createAdminClient();
   const { data: qr } = await db
     .from("qr_codes")
-    .select("id, slug, title, is_active, current_version_id, owner_id, search_enabled, feedback_enabled")
+    .select("id, slug, title, is_active, current_version_id, owner_id, search_enabled, feedback_enabled, report_serial_required")
     .eq("slug", slug)
     .maybeSingle();
   if (!qr) return null;
@@ -51,8 +53,24 @@ export async function getPublicQr(slug: string): Promise<PublicQr | null> {
     featSearch: (acc ? acc.feat_search : true) && qr.search_enabled !== false,
     featFeedback: (acc ? acc.feat_feedback : false) && qr.feedback_enabled !== false,
     featJobs: acc ? !!acc.feat_jobs : false,
+    serialRequired: !!qr.report_serial_required,
     ownerId: qr.owner_id,
   };
+}
+
+/**
+ * ¿Es un código retirado (QR reemplazado por estar comprometido)?
+ * Con hit, cuenta el escaneo para que el dueño sepa si el código viejo se sigue usando.
+ */
+export async function isRetiredSlug(slug: string, hit = false): Promise<boolean> {
+  if (!SLUG_RE.test(slug)) return false;
+  const db = createAdminClient();
+  if (hit) {
+    const { data } = await db.rpc("hit_retired_slug", { p_slug: slug });
+    return data === true;
+  }
+  const { data } = await db.from("qr_retired_slugs").select("slug").eq("slug", slug).maybeSingle();
+  return !!data;
 }
 
 export type SignedPage = { url: string; width: number; height: number; name?: string };

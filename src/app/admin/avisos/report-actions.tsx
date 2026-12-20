@@ -10,6 +10,7 @@ const TONE: Record<ReportStatus, string> = {
   leido: "border-brand bg-brand/10 text-brand",
   en_reparacion: "border-amber-500 bg-warn-bg text-warn-fg",
   solucionado: "border-ok bg-green-50 text-ok",
+  spam: "border-neutral-400 bg-neutral-100 text-neutral-600",
 };
 
 export type ReportEvent = {
@@ -80,6 +81,22 @@ export function ReportActions({
             {s.label}
           </button>
         ))}
+        {!readOnly &&
+          (status === "spam" ? (
+            <button type="button" disabled={pending} onClick={() => run(() => setReportStatus(id, "leido"))} className="ml-auto rounded-full border border-line px-3 py-1 text-xs text-muted hover:bg-bg">
+              No es spam
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => run(() => setReportStatus(id, "spam"))}
+              className="ml-auto rounded-full px-3 py-1 text-xs text-muted hover:bg-bg hover:text-danger"
+              title="Aviso falso o de alguien ajeno: sale de la bandeja y de los contadores, sin borrarse"
+            >
+              Marcar como spam
+            </button>
+          ))}
       </div>
 
       {events.length > 0 && (

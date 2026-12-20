@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { OPEN_REPORT_STATUSES } from "@/lib/reports";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireAccount } from "@/lib/account";
@@ -36,7 +37,7 @@ async function Content({
     account.feat_jobs
       ? supabase.from("work_orders").select("board_id").eq("qr_id", id).eq("status", "pendiente")
       : Promise.resolve({ data: [] as { board_id: string | null }[] }),
-    supabase.from("field_reports").select("board_id").eq("qr_id", id).neq("status", "solucionado"),
+    supabase.from("field_reports").select("board_id").eq("qr_id", id).in("status", OPEN_REPORT_STATUSES),
   ]);
   const qr = qrRes.data;
   if (!qr) notFound();

@@ -20,6 +20,7 @@ export function Settings({
   featFeedback,
   searchEnabled,
   feedbackEnabled,
+  serialRequired,
   readOnly,
   isActive,
 }: {
@@ -35,6 +36,7 @@ export function Settings({
   featFeedback: boolean;
   searchEnabled: boolean;
   feedbackEnabled: boolean;
+  serialRequired: boolean;
   readOnly: boolean;
   isActive: boolean;
 }) {
@@ -93,12 +95,25 @@ export function Settings({
           </label>
         )}
         {!featFeedback && <input type="hidden" name="feedback_enabled" value={feedbackEnabled ? "on" : ""} />}
+        {!featFeedback && <input type="hidden" name="report_serial_required" value={serialRequired ? "on" : ""} />}
         {featFeedback && (
           <label className="flex items-start gap-3 text-sm">
             <input name="feedback_enabled" type="checkbox" defaultChecked={feedbackEnabled} className="mt-0.5 size-4 accent-brand" />
             <span>
               <span className="font-medium">Retroalimentación de terreno</span>
               <span className="block text-muted">Muestra el botón «Reportar» para que los técnicos dejen avisos.</span>
+            </span>
+          </label>
+        )}
+        {featFeedback && (
+          <label className="flex items-start gap-3 text-sm">
+            <input name="report_serial_required" type="checkbox" defaultChecked={serialRequired} className="mt-0.5 size-4 accent-brand" />
+            <span>
+              <span className="font-medium">Pedir el N° de serie de la placa para reportar</span>
+              <span className="block text-muted">
+                Contra avisos falsos: el técnico escribe el serial que ve en el tablero y solo se acepta si es uno de
+                los tableros de este QR. La lista de seriales deja de mostrarse en el visor.
+              </span>
             </span>
           </label>
         )}

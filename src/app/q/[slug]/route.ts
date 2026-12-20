@@ -1,5 +1,5 @@
 import { after, NextResponse, type NextRequest } from "next/server";
-import { getPublicQr, logScan } from "@/lib/public-qr";
+import { getPublicQr, isRetiredSlug, logScan } from "@/lib/public-qr";
 
 /**
  * Dirección que va DENTRO del QR impreso: /q/<slug>. Nunca cambia.
@@ -20,6 +20,9 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/q/[slug]">) 
     if (found.version?.kind === "link" && found.version.link_url && found.phase !== "espera") {
       return redirectNoStore(found.version.link_url);
     }
+  } else if (!found) {
+    // Código retirado (QR reemplazado): se cuenta el intento; el visor avisa que ya no vale.
+    after(() => isRetiredSlug(slug, true).catch(() => {}));
   }
   return redirectNoStore(new URL(`/v/${encodeURIComponent(slug)}`, request.url).toString());
 }

@@ -91,6 +91,7 @@ export async function updateQrMeta(qrId: string, formData: FormData): Promise<Ac
       show_logo: formData.get("show_logo") === "on",
       search_enabled: formData.get("search_enabled") === "on",
       feedback_enabled: formData.get("feedback_enabled") === "on",
+      report_serial_required: formData.get("report_serial_required") === "on",
     })
     .eq("id", qrId);
   if (error) return { ok: false, error: friendlyDbError(error) };
@@ -290,6 +291,42 @@ export async function reviseVersion(input: ReviseInput): Promise<ActionResult> {
   if (updErr) return { ok: false, error: friendlyDbError(updErr) };
 
   revalidatePath(`/admin/qr/${input.qrId}`);
+  revalidatePath("/admin");
+  return { ok: true };
+}
+
+/**
+ * QR comprometido (el código circuló fuera de la operación): le da un código
+ * nuevo al mismo QR, con sus planos, historial, tableros, avisos y trabajos.
+ * El viejo queda retirado: al escanearlo dice «Este QR fue reemplazado».
+ * Hay que imprimir y pegar el QR nuevo.
+ */
+export async function replaceQrCode(qrId: string): Promise<ActionResult> {
+  const { supabase, account } = await requireAccount();
+  if (!account.editable) return { ok: false, error: friendlyDbError({ code: "42501", message: "" }) };
+  const { data: qr } = await supabase.from("qr_codes").select("id, slug").eq("id", qrId).maybeSingle();
+  if (!qr) return { ok: false, error: "QR no encontrado" };
+
+  const db = createAdminClient();
+  let slug = "";
+  for (let i = 0; i < 5 && !slug; i++) {
+    const s = newSlug();
+    const [a, b] = await Promise.all([
+      db.from("qr_codes").select("id").eq("slug", s).maybeSingle(),
+      db.from("qr_retired_slugs").select("slug").eq("slug", s).maybeSingle(),
+    ]);
+    if (!a.data && !b.data) slug = s;
+  }
+  if (!slug) return { ok: false, error: "No se pudo generar el código. Intenta de nuevo." };
+
+  const { error: retErr } = await db.from("qr_retired_slugs").insert({ slug: qr.slug, qr_id: qr.id });
+  if (retErr) return { ok: false, error: friendlyDbError(retErr) };
+  const { error } = await db.from("qr_codes").update({ slug }).eq("id", qr.id);
+  if (error) {
+    await db.from("qr_retired_slugs").delete().eq("slug", qr.slug);
+    return { ok: false, error: friendlyDbError(error) };
+  }
+  revalidatePath(`/admin/qr/${qrId}`);
   revalidatePath("/admin");
   return { ok: true };
 }

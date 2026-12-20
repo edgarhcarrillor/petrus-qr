@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { OPEN_REPORT_STATUSES } from "@/lib/reports";
 import { Suspense } from "react";
 import { FileText, Image as ImageIcon, Link2, Network, Plus, Type } from "lucide-react";
 import { AreaIcon } from "@/components/area-icon";
@@ -104,7 +105,7 @@ async function QrList({ searchParams }: { searchParams: SP }) {
       .from("qr_codes")
       .select("id, slug, title, client_label, area_id, is_active, updated_at, current:qr_versions!qr_codes_current_version_fk(kind), boards(count)")
       .order("title"),
-    supabase.from("field_reports").select("qr_id").neq("status", "solucionado").limit(10000),
+    supabase.from("field_reports").select("qr_id").in("status", OPEN_REPORT_STATUSES).limit(10000),
     account.feat_jobs
       ? supabase.from("work_orders").select("qr_id").eq("status", "pendiente").limit(10000)
       : Promise.resolve({ data: [] as { qr_id: string | null }[] }),

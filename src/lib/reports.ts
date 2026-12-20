@@ -1,6 +1,9 @@
 /** Avisos de técnicos (retroalimentación de terreno). Sirve en cliente y servidor. */
 
-export type ReportStatus = "nuevo" | "leido" | "en_reparacion" | "solucionado";
+export type ReportStatus = "nuevo" | "leido" | "en_reparacion" | "solucionado" | "spam";
+
+/** Estados que cuentan como aviso abierto (el spam no cuenta). */
+export const OPEN_REPORT_STATUSES: ReportStatus[] = ["nuevo", "leido", "en_reparacion"];
 export type ReportCategory = "falla" | "dano" | "plano" | "otro";
 
 export type FieldReport = {
@@ -34,7 +37,9 @@ export const REPORT_STATUS: { key: ReportStatus; label: string }[] = [
   { key: "solucionado", label: "Solucionado" },
 ];
 
-export const REPORT_STATUS_LABEL = Object.fromEntries(REPORT_STATUS.map((s) => [s.key, s.label])) as Record<
+export const REPORT_STATUS_LABEL = Object.fromEntries(
+  [...REPORT_STATUS, { key: "spam", label: "Spam" }].map((s) => [s.key, s.label]),
+) as Record<
   ReportStatus,
   string
 >;
@@ -52,7 +57,7 @@ export const REPORT_CATEGORY_LABEL = Object.fromEntries(REPORT_CATEGORY.map((c) 
 >;
 
 export function isReportStatus(v: unknown): v is ReportStatus {
-  return REPORT_STATUS.some((s) => s.key === v);
+  return v === "spam" || REPORT_STATUS.some((s) => s.key === v);
 }
 
 export function isReportCategory(v: unknown): v is ReportCategory {

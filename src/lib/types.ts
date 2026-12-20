@@ -15,6 +15,8 @@ export type QrCode = {
   search_enabled: boolean;
   /** «Reportar» encendido en este QR (si el paquete incluye retroalimentación). */
   feedback_enabled: boolean;
+  /** Para reportar hay que escribir el N° de serie de la placa (migración 0015). */
+  report_serial_required?: boolean;
   current_version_id: string | null;
   created_at: string;
   updated_at: string;

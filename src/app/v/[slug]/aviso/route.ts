@@ -64,6 +64,10 @@ export async function POST(request: NextRequest, ctx: RouteContext<"/v/[slug]/av
   const { data: board } = boardSerial
     ? await db.from("boards").select("id").eq("qr_id", found.qr.id).eq("serial", boardSerial).maybeSingle()
     : { data: null };
+  // QR con N° de serie obligatorio: solo reporta quien está frente a la placa.
+  if (found.serialRequired && !board) {
+    return json({ error: boardSerial ? "Ese N° de serie no corresponde a un tablero de este plano. Revísalo en la placa." : "Escribe el N° de serie de la placa del tablero" }, 400);
+  }
   const reporterName = text("reporter_name", 80) || null;
   const reporterPhone = text("reporter_phone", 40) || null;
 

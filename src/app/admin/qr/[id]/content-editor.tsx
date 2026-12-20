@@ -26,6 +26,7 @@ export function ContentEditor({
   featSearch = true,
   onCancel,
   onDone,
+  revision,
 }: {
   qrId: string;
   ownerId: string;
@@ -37,9 +38,11 @@ export function ContentEditor({
   onCancel?: () => void;
   /** Tras publicar con éxito. */
   onDone?: () => void;
+  /** «Nueva revisión»: parte de los datos de lo publicado; solo cambia el archivo. */
+  revision?: { kind: "pdf" | "image"; note: string; searchable: boolean; pageNames: string[] };
 }) {
   const router = useRouter();
-  const [kind, setKind] = useState<ContentKind>("pdf");
+  const [kind, setKind] = useState<ContentKind>(revision?.kind ?? "pdf");
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -93,7 +96,9 @@ export function ContentEditor({
       const path = `${prefix}/p${String(i + 1).padStart(3, "0")}.${p.ext}`;
       const r = await supabase.storage.from(BUCKET).upload(path, p.blob, { contentType: p.blob.type });
       if (r.error) throw new Error(r.error.message);
-      pages.push({ path, width: p.width, height: p.height, name: isPdf ? indexPages[i].name : undefined });
+      // En una revisión con las mismas hojas se conservan los nombres que ya tenían.
+      const keep = revision?.pageNames.length === rendered.length ? revision.pageNames[i] : "";
+      pages.push({ path, width: p.width, height: p.height, name: keep || (isPdf ? indexPages[i].name : undefined) });
     }
 
     setStatus("Publicando…");
@@ -164,7 +169,7 @@ export function ContentEditor({
   return (
     <div className="card p-5">
       <div className="mb-1 flex items-center justify-between gap-2">
-        <h2 className="font-semibold">{onCancel ? "Publicar otro archivo" : "Publicar contenido"}</h2>
+        <h2 className="font-semibold">{revision ? "Nueva revisión" : onCancel ? "Publicar otro archivo" : "Publicar contenido"}</h2>
         {onCancel && (
           <button type="button" className="text-sm text-muted hover:underline" onClick={onCancel} disabled={busy}>
             Cancelar
@@ -172,12 +177,14 @@ export function ContentEditor({
         )}
       </div>
       <p className="mb-4 text-sm text-muted">
-        {onCancel
+        {revision
+          ? "Sube el archivo nuevo: la nota, el buscador y el nombre de las hojas vienen de la versión actual y puedes cambiarlos. La actual queda en el historial."
+          : onCancel
           ? "Reemplaza lo que muestra el QR con un archivo, link o texto nuevo. Lo actual queda en el historial."
           : "Elige qué mostrará el QR al escanearlo."}
       </p>
 
-      <div className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-bg p-1 sm:grid-cols-4">
+      <div className={`mb-4 grid grid-cols-2 gap-1 rounded-lg bg-bg p-1 sm:grid-cols-4 ${revision ? "hidden" : ""}`}>
         {TABS.map(({ kind: k, icon: Icon }) => (
           <button
             key={k}
@@ -211,7 +218,7 @@ export function ContentEditor({
             </label>
             {kind === "pdf" && featSearch && (
               <label className="flex items-start gap-3 rounded-lg border border-line p-3 text-sm">
-                <input name="searchable" type="checkbox" className="mt-0.5 size-4 accent-brand" />
+                <input name="searchable" type="checkbox" defaultChecked={revision?.searchable} className="mt-0.5 size-4 accent-brand" />
                 <span>
                   <span className="font-medium">Plano eléctrico: activar buscador de marquillas</span>
                   <span className="block text-muted">
@@ -226,7 +233,7 @@ export function ContentEditor({
               <span>
                 Nota visible <span className="font-normal text-muted">(opcional)</span>
               </span>
-              <input name="note" maxLength={500} placeholder="Ej: Rev. C — actualizado nov 2026" />
+              <input name="note" maxLength={500} defaultValue={revision?.note} placeholder="Ej: Rev. C — actualizado nov 2026" />
             </label>
             <p className="text-xs text-muted">
               Se convierte a imágenes con la marca de agua «{WATERMARK}». Quien escanee el QR solo ve

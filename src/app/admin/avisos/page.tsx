@@ -3,8 +3,8 @@ import { Suspense } from "react";
 import { Camera, MapPin, Phone, User } from "lucide-react";
 import { requireAccount } from "@/lib/account";
 import { BUCKET } from "@/lib/constants";
-import { fecha } from "@/lib/format";
-import { REPORT_CATEGORY_LABEL, REPORT_STATUS_LABEL, type FieldReport } from "@/lib/reports";
+import { daysAgoIso, fecha } from "@/lib/format";
+import { OPEN_REPORT_STATUSES, REPORT_CATEGORY_LABEL, REPORT_STATUS_LABEL, type FieldReport } from "@/lib/reports";
 import { ReportActions, type ReportEvent } from "./report-actions";
 import { ScopeSelect } from "@/components/scope-select";
 import { areaScope, loadStructure, NO_MATCH, qrIdsInScope } from "@/lib/structure";
@@ -15,8 +15,12 @@ const TABS = [
   { key: "abiertos", label: "Abiertos" },
   { key: "solucionados", label: "Solucionados" },
   { key: "todos", label: "Todos" },
+  { key: "spam", label: "Spam" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
+
+/** Avisos de un QR en 24 h a partir de los cuales se alerta. */
+const SPIKE_PER_DAY = 5;
 
 export default function AvisosPage(props: PageProps<"/admin/avisos">) {
   return (
@@ -51,20 +55,25 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
     .select("*, qr:qr_codes(title, slug, client_label)")
     .order("created_at", { ascending: false })
     .limit(200);
-  if (tab === "abiertos") query = query.neq("status", "solucionado");
+  if (tab === "abiertos") query = query.in("status", OPEN_REPORT_STATUSES);
   if (tab === "solucionados") query = query.eq("status", "solucionado");
+  if (tab === "todos") query = query.neq("status", "spam");
+  if (tab === "spam") query = query.eq("status", "spam");
   if (qrId) query = query.eq("qr_id", qrId);
   if (boardId) query = query.eq("board_id", boardId);
   if (scopeQrs) query = query.in("qr_id", scopeQrs.length ? scopeQrs : NO_MATCH);
 
   // QR para el selector, el tablero filtrado y el resumen por QR (todos los avisos, sin el filtro de estado).
-  const [res, qrRes, boardRes, sumRes] = await Promise.all([
+  const dayAgo = daysAgoIso(1);
+  const [res, qrRes, boardRes, sumRes, recentRes] = await Promise.all([
     query,
     supabase.from("qr_codes").select("id, title, client_label").order("title"),
     boardId ? supabase.from("boards").select("id, serial, name, qr_id").eq("id", boardId).maybeSingle() : Promise.resolve({ data: null }),
     qrId || boardId
       ? Promise.resolve({ data: [] })
       : (scopeQrs ? supabase.from("field_reports").select("qr_id, qr_title, status").in("qr_id", scopeQrs.length ? scopeQrs : NO_MATCH) : supabase.from("field_reports").select("qr_id, qr_title, status")).limit(10000),
+    // Muchos avisos de un mismo QR en 24 h: posible código filtrado o abuso.
+    supabase.from("field_reports").select("qr_id").gte("created_at", dayAgo).neq("status", "spam").limit(2000),
   ]);
   const { data, error } = res;
   if (error) return <p className="text-danger">Error al cargar: {error.message}</p>;
@@ -101,10 +110,18 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
   for (const r of (sumRes.data ?? []) as { qr_id: string | null; qr_title: string | null; status: string }[]) {
     const key = r.qr_id ?? `x:${r.qr_title}`;
     const t = byQr.get(key) ?? { title: qrs.find((q) => q.id === r.qr_id)?.title ?? r.qr_title ?? "QR eliminado", open: 0, done: 0 };
+    if (r.status === "spam") continue;
     if (r.status === "solucionado") t.done++;
     else t.open++;
     byQr.set(key, t);
   }
+  const recent = new Map<string, number>();
+  for (const r of (recentRes.data ?? []) as { qr_id: string | null }[]) {
+    if (r.qr_id) recent.set(r.qr_id, (recent.get(r.qr_id) ?? 0) + 1);
+  }
+  const spikes = [...recent.entries()]
+    .filter(([, n]) => n >= SPIKE_PER_DAY)
+    .map(([id, n]) => ({ id, n, title: qrs.find((q) => q.id === id)?.title ?? "QR" }));
   const summary = [...byQr.entries()].sort((a, b) => b[1].open - a[1].open || a[1].title.localeCompare(b[1].title, "es"));
 
   return (
@@ -119,6 +136,17 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
           .
         </p>
       )}
+
+      {spikes.map((s) => (
+        <div key={s.id} className="rounded-xl border border-danger/40 bg-red-50 px-4 py-3 text-sm text-danger">
+          <strong>{s.title}</strong> recibió {s.n} avisos en las últimas 24 horas. Si no son reales, márcalos como spam
+          y, desde la{" "}
+          <Link href={`/admin/qr/${s.id}#seguridad`} className="font-medium underline">
+            ficha del QR
+          </Link>
+          , pide el N° de serie para reportar, pausa los avisos o reemplaza el QR.
+        </div>
+      ))}
 
       <form className="card flex flex-wrap items-end gap-3 p-4" action="/admin/avisos">
         {structure.length > 0 && (
@@ -213,7 +241,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
 
       {!rows.length ? (
         <div className="card p-10 text-center text-muted">
-          {tab === "abiertos" ? "No hay avisos abiertos." : "No hay avisos aquí."}
+          {tab === "abiertos" ? "No hay avisos abiertos." : tab === "spam" ? "No hay avisos marcados como spam." : "No hay avisos aquí."}
         </div>
       ) : (
         <ul className="flex flex-col gap-3">

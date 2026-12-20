@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Brand } from "@/components/brand";
 import { issueHoldToken } from "@/lib/hold";
-import { getPublicQr, pendingJobs, publicBoards, signPages } from "@/lib/public-qr";
+import { getPublicQr, isRetiredSlug, pendingJobs, publicBoards, signPages } from "@/lib/public-qr";
 import { isJobLevel } from "@/lib/jobs";
 import { fechaCorta } from "@/lib/billing";
 import { JobBanner } from "./job-banner";
@@ -30,7 +30,16 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const found = await getPublicQr(slug);
 
-  if (!found) return <Message title="QR no encontrado" text="Este código no existe o fue eliminado." />;
+  if (!found) {
+    return (await isRetiredSlug(slug)) ? (
+      <Message
+        title="Este QR fue reemplazado"
+        text="Este código ya no está vigente. Escanea el QR nuevo pegado en el tablero o pídelo al encargado."
+      />
+    ) : (
+      <Message title="QR no encontrado" text="Este código no existe o fue eliminado." />
+    );
+  }
   const { qr, version } = found;
   if (!qr.is_active) return <Message title="No disponible" text="Este contenido está pausado por ahora." />;
   if (!version) return <Message title={qr.title} text="Todavía no hay contenido publicado en este QR." />;
@@ -38,7 +47,8 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
   // Tableros de este tipo (para que el técnico elija el serial al reportar) y sus trabajos pendientes.
   const canReport = found.featFeedback && found.phase !== "espera" && version.kind !== "link";
   const [boards, pending] = await Promise.all([
-    canReport ? publicBoards(found) : Promise.resolve([]),
+    // Con N° de serie obligatorio, la lista no se envía: hay que leerlo en la placa.
+    canReport && !found.serialRequired ? publicBoards(found) : Promise.resolve([]),
     pendingJobs(found),
   ]);
 
@@ -51,7 +61,7 @@ async function Content({ params }: { params: Promise<{ slug: string }> }) {
         )}
       </div>
       <div className="flex shrink-0 items-center gap-3">
-        {canReport && <ReportButton slug={qr.slug} boards={boards} />}
+        {canReport && <ReportButton slug={qr.slug} boards={boards} requireSerial={found.serialRequired} />}
         {/* «Compartir Petrus QR»: el logo lleva a la página promocional con el QR de origen. */}
         <a href={`/?ref=${qr.slug}`} title="¿Qué es Petrus QR?" target="_blank" rel="noopener">
           <Brand dark height={26} label={false} priority />

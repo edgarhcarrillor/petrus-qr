@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { OPEN_REPORT_STATUSES } from "@/lib/reports";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireAccount } from "@/lib/account";
@@ -6,6 +7,7 @@ import { getOwnerLogo } from "@/lib/brand";
 import { daysAgoIso } from "@/lib/format";
 import type { QrCode, QrVersion } from "@/lib/types";
 import { CurrentContent } from "./current-content";
+import { SecurityCard, type RetiredCode } from "./security-card";
 import { QrCard } from "./qr-card";
 import { Settings } from "./settings";
 import { TransferCard } from "./transfer-card";
@@ -37,7 +39,8 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
   const { supabase, user, account } = await requireAccount();
 
   const since = daysAgoIso(30);
-  const [qrRes, versionsRes, totalRes, monthRes, logo, transferRes, boardsRes, reportsRes, jobsRes, structure] = await Promise.all([
+  const dayAgo = daysAgoIso(1);
+  const [qrRes, versionsRes, totalRes, monthRes, logo, transferRes, boardsRes, reportsRes, jobsRes, structure, retiredRes, recentRes] = await Promise.all([
     supabase.from("qr_codes").select("*").eq("id", id).maybeSingle(),
     supabase.from("qr_versions").select("*").eq("qr_id", id).order("created_at", { ascending: false }),
     supabase.from("qr_scans").select("id", { count: "exact", head: true }).eq("qr_id", id),
@@ -45,11 +48,13 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
     account.feat_logo ? getOwnerLogo(supabase, user.id) : Promise.resolve(null),
     supabase.from("qr_transfers").select("id, to_owner, created_at").eq("qr_id", id).eq("status", "pendiente").maybeSingle(),
     supabase.from("boards").select("id", { count: "exact", head: true }).eq("qr_id", id),
-    supabase.from("field_reports").select("id", { count: "exact", head: true }).eq("qr_id", id).neq("status", "solucionado"),
+    supabase.from("field_reports").select("id", { count: "exact", head: true }).eq("qr_id", id).in("status", OPEN_REPORT_STATUSES),
     account.feat_jobs
       ? supabase.from("work_orders").select("id", { count: "exact", head: true }).eq("qr_id", id).eq("status", "pendiente")
       : Promise.resolve({ count: null }),
     loadStructure(supabase),
+    supabase.from("qr_retired_slugs").select("slug, retired_at, hits, last_hit_at").eq("qr_id", id).order("retired_at", { ascending: false }),
+    supabase.from("field_reports").select("id", { count: "exact", head: true }).eq("qr_id", id).gte("created_at", dayAgo).neq("status", "spam"),
   ]);
   // Transferencia pendiente: nombre y código de la cuenta destino (la eligió el dueño).
   let pendingTransfer = null;
@@ -95,6 +100,12 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
             openReports={reportsRes.count ?? 0}
             pendingJobs={account.feat_jobs ? (jobsRes.count ?? 0) : null}
           />
+          <SecurityCard
+            qrId={qr.id}
+            recentReports={recentRes.count ?? 0}
+            retired={(retiredRes.data ?? []) as RetiredCode[]}
+            readOnly={!account.editable}
+          />
         </div>
 
         <div className="flex min-w-0 flex-col gap-6">
@@ -120,6 +131,7 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
             featFeedback={account.feat_feedback}
             searchEnabled={qr.search_enabled ?? true}
             feedbackEnabled={qr.feedback_enabled ?? true}
+            serialRequired={qr.report_serial_required ?? false}
             readOnly={!account.editable}
             isActive={qr.is_active}
           />

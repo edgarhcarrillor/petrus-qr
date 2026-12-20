@@ -2,14 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, Pencil, Upload } from "lucide-react";
+import { CopyPlus, Eye, Pencil, Upload } from "lucide-react";
 import { KIND_LABEL } from "@/lib/constants";
 import { fecha } from "@/lib/format";
 import type { QrVersion } from "@/lib/types";
 import { reviseVersion } from "../../actions";
 import { ContentEditor } from "./content-editor";
 
-type Mode = "view" | "edit" | "new";
+type Mode = "view" | "edit" | "revision" | "new";
 
 /**
  * Lo que muestra hoy el QR, con «Ver» y «Editar». Editar reutiliza lo publicado
@@ -49,6 +49,23 @@ export function CurrentContent({
       />
     );
   }
+  if (mode === "revision" && (version.kind === "pdf" || version.kind === "image")) {
+    return (
+      <ContentEditor
+        qrId={qrId}
+        ownerId={ownerId}
+        readOnly={readOnly}
+        featSearch={featSearch}
+        onCancel={() => setMode("view")}
+        revision={{
+          kind: version.kind,
+          note: version.body ?? "",
+          searchable: version.searchable,
+          pageNames: version.pages.map((p) => p.name ?? ""),
+        }}
+      />
+    );
+  }
   if (mode === "edit") {
     return (
       <EditForm
@@ -80,6 +97,16 @@ export function CurrentContent({
           {!readOnly && (
             <button type="button" className="btn btn-primary" onClick={() => setMode("edit")}>
               <Pencil size={16} /> Editar
+            </button>
+          )}
+          {!readOnly && (version.kind === "pdf" || version.kind === "image") && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setMode("revision")}
+              title="Subir un archivo nuevo con la misma nota, buscador y nombres de hoja"
+            >
+              <CopyPlus size={16} /> Nueva revisión
             </button>
           )}
         </div>
