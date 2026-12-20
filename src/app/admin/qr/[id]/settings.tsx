@@ -1,14 +1,18 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { PlaceSelect } from "@/components/place-select";
+import type { Operation } from "@/lib/structure";
 import { deleteQr, setQrActive, updateQrMeta } from "../../actions";
 
 export function Settings({
   qrId,
   title,
   description,
-  clientLabel,
+  areaId,
+  structure,
   showLogo,
   hasLogo,
   featLogo,
@@ -22,7 +26,8 @@ export function Settings({
   qrId: string;
   title: string;
   description: string | null;
-  clientLabel: string | null;
+  areaId: string | null;
+  structure: Operation[];
   showLogo: boolean;
   hasLogo: boolean;
   featLogo: boolean;
@@ -54,8 +59,11 @@ export function Settings({
           <input name="title" defaultValue={title} required maxLength={120} />
         </label>
         <label className="field">
-          <span>Cliente / instalación</span>
-          <input name="client_label" defaultValue={clientLabel ?? ""} maxLength={80} placeholder="Ej: Minera Norte — Planta 2" />
+          <span>Ubicación (operación › sitio › sector)</span>
+          <PlaceSelect structure={structure} value={areaId} />
+          <Link href="/admin/estructura" className="text-xs font-normal text-brand underline">
+            Editar la estructura
+          </Link>
         </label>
         <label className="field">
           <span>Descripción interna</span>

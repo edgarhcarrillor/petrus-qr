@@ -6,6 +6,8 @@ import { BUCKET } from "@/lib/constants";
 import { fecha } from "@/lib/format";
 import { REPORT_CATEGORY_LABEL, REPORT_STATUS_LABEL, type FieldReport } from "@/lib/reports";
 import { ReportActions, type ReportEvent } from "./report-actions";
+import { ScopeSelect } from "@/components/scope-select";
+import { areaScope, loadStructure, NO_MATCH, qrIdsInScope } from "@/lib/structure";
 
 export const metadata = { title: "Avisos de terreno" };
 
@@ -21,8 +23,8 @@ export default function AvisosPage(props: PageProps<"/admin/avisos">) {
     <>
       <h1 className="text-2xl font-semibold">Avisos de terreno</h1>
       <p className="mb-6 text-sm text-muted">
-        Lo que reportan los técnicos desde el plano, con su marquilla, hoja y foto. Cambia el estado para llevar el
-        seguimiento.
+        Lo que reportan los técnicos desde el plano, con su marquilla, hoja y foto. Fíltralos por operación, mina,
+        planta o QR, y cambia el estado para llevar el seguimiento.
       </p>
       <Suspense fallback={<p className="text-muted">Cargando…</p>}>
         <List searchParams={props.searchParams} />
@@ -40,6 +42,9 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
   const boardId = typeof sp.tablero === "string" && /^[0-9a-f-]{36}$/i.test(sp.tablero) ? sp.tablero : null;
 
   const { supabase, account } = await requireAccount();
+  const structure = await loadStructure(supabase);
+  const scope = areaScope(structure, sp.ubic);
+  const scopeQrs = await qrIdsInScope(supabase, scope?.areaIds);
 
   let query = supabase
     .from("field_reports")
@@ -50,13 +55,16 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
   if (tab === "solucionados") query = query.eq("status", "solucionado");
   if (qrId) query = query.eq("qr_id", qrId);
   if (boardId) query = query.eq("board_id", boardId);
+  if (scopeQrs) query = query.in("qr_id", scopeQrs.length ? scopeQrs : NO_MATCH);
 
   // QR para el selector, el tablero filtrado y el resumen por QR (todos los avisos, sin el filtro de estado).
   const [res, qrRes, boardRes, sumRes] = await Promise.all([
     query,
     supabase.from("qr_codes").select("id, title, client_label").order("title"),
     boardId ? supabase.from("boards").select("id, serial, name, qr_id").eq("id", boardId).maybeSingle() : Promise.resolve({ data: null }),
-    qrId || boardId ? Promise.resolve({ data: [] }) : supabase.from("field_reports").select("qr_id, qr_title, status").limit(10000),
+    qrId || boardId
+      ? Promise.resolve({ data: [] })
+      : (scopeQrs ? supabase.from("field_reports").select("qr_id, qr_title, status").in("qr_id", scopeQrs.length ? scopeQrs : NO_MATCH) : supabase.from("field_reports").select("qr_id, qr_title, status")).limit(10000),
   ]);
   const { data, error } = res;
   if (error) return <p className="text-danger">Error al cargar: {error.message}</p>;
@@ -85,7 +93,8 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
 
   const qrs = qrRes.data ?? [];
   const board = boardRes.data;
-  const href = (t: Tab) => `/admin/avisos?estado=${t}${qrId ? `&qr=${qrId}` : ""}${boardId ? `&tablero=${boardId}` : ""}`;
+  const extra = `${scope ? `&ubic=${scope.value}` : ""}${qrId ? `&qr=${qrId}` : ""}${boardId ? `&tablero=${boardId}` : ""}`;
+  const href = (t: Tab) => `/admin/avisos?estado=${t}${extra}`;
 
   // Resumen: avisos abiertos y solucionados de cada QR.
   const byQr = new Map<string, { title: string; open: number; done: number }>();
@@ -112,11 +121,17 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
       )}
 
       <form className="card flex flex-wrap items-end gap-3 p-4" action="/admin/avisos">
+        {structure.length > 0 && (
+          <label className="field min-w-52 flex-1">
+            <span>Ubicación</span>
+            <ScopeSelect structure={structure} value={scope?.value} />
+          </label>
+        )}
         <label className="field min-w-52 flex-1">
           <span>QR</span>
           <select name="qr" defaultValue={qrId ?? ""}>
             <option value="">Todos los QR</option>
-            {qrs.map((q) => (
+            {qrs.filter((q) => !scopeQrs || scopeQrs.includes(q.id)).map((q) => (
               <option key={q.id} value={q.id}>
                 {q.title}
                 {q.client_label ? ` — ${q.client_label}` : ""}
@@ -163,7 +178,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
                     {key.startsWith("x:") ? (
                       t.title
                     ) : (
-                      <Link href={`/admin/avisos?estado=${tab}&qr=${key}`} className="font-medium text-brand hover:underline">
+                      <Link href={`/admin/avisos?estado=${tab}&qr=${key}${scope ? `&ubic=${scope.value}` : ""}`} className="font-medium text-brand hover:underline">
                         {t.title}
                       </Link>
                     )}
@@ -189,7 +204,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
             {t.label}
           </Link>
         ))}
-        {(qrId || boardId) && (
+        {(qrId || boardId || scope) && (
           <Link href={`/admin/avisos?estado=${tab}`} className="text-sm text-brand underline">
             Ver todos los QR
           </Link>

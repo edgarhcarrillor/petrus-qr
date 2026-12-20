@@ -15,6 +15,8 @@ import {
   type WorkOrder,
 } from "@/lib/jobs";
 import { jobFilters, type JobFilters } from "./filters";
+import { ScopeSelect } from "@/components/scope-select";
+import { areaScope, loadStructure, NO_MATCH, qrIdsInScope } from "@/lib/structure";
 
 export const metadata = { title: "Trabajos" };
 
@@ -58,6 +60,9 @@ export default function TrabajosPage(props: PageProps<"/admin/trabajos">) {
 async function List({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const f = jobFilters(await searchParams);
   const { supabase, account } = await requireAccount();
+  const structure = await loadStructure(supabase);
+  const scope = areaScope(structure, f.ubic);
+  const scopeQrs = await qrIdsInScope(supabase, scope?.areaIds);
 
   if (!account.feat_jobs) {
     return (
@@ -74,6 +79,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
   // Todos los trabajos del tipo / tablero / nivel elegido (el estado se filtra después para los indicadores).
   let query = supabase.from("work_orders").select("*").order("created_at", { ascending: false }).limit(3000);
   if (f.qr) query = query.eq("qr_id", f.qr);
+  if (scopeQrs) query = query.in("qr_id", scopeQrs.length ? scopeQrs : NO_MATCH);
   if (f.tablero) query = query.eq("board_id", f.tablero);
   if (f.nivel) query = query.eq("level", f.nivel);
   const [jobsRes, qrRes, boardRes] = await Promise.all([
@@ -87,7 +93,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
     const q = f.q.toLowerCase();
     return [j.board_serial, j.board_location, j.qr_title, j.done_by].some((v) => v?.toLowerCase().includes(q));
   });
-  const qrs = qrRes.data ?? [];
+  const qrs = (qrRes.data ?? []).filter((q) => !scopeQrs || scopeQrs.includes(q.id));
   const board = boardRes.data;
   const now = new Date();
 
@@ -124,6 +130,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
   }
 
   const exportParams = new URLSearchParams();
+  if (f.ubic) exportParams.set("ubic", f.ubic);
   if (f.qr) exportParams.set("qr", f.qr);
   if (f.tablero) exportParams.set("tablero", f.tablero);
   if (f.nivel) exportParams.set("nivel", f.nivel);
@@ -132,6 +139,12 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
   return (
     <div className="flex flex-col gap-5">
       <form className="card flex flex-wrap items-end gap-3 p-4" action="/admin/trabajos">
+        {structure.length > 0 && (
+          <label className="field min-w-52 flex-1">
+            <span>Ubicación</span>
+            <ScopeSelect structure={structure} value={scope?.value} />
+          </label>
+        )}
         <label className="field min-w-44 flex-1">
           <span>Tipo de tablero (QR)</span>
           <select name="qr" defaultValue={f.qr ?? ""}>
@@ -170,7 +183,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
         </label>
         {f.tablero && <input type="hidden" name="tablero" value={f.tablero} />}
         <button className="btn btn-primary">Filtrar</button>
-        {(f.qr || f.tablero || f.nivel || f.q || f.estado !== "pendientes") && (
+        {(f.ubic || f.qr || f.tablero || f.nivel || f.q || f.estado !== "pendientes") && (
           <Link href="/admin/trabajos" className="btn">
             Limpiar
           </Link>
@@ -224,7 +237,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
                     {key.startsWith("x:") ? (
                       t.title
                     ) : (
-                      <Link href={`/admin/trabajos?qr=${key}&estado=todos`} className="font-medium text-brand hover:underline">
+                      <Link href={`/admin/trabajos?qr=${key}&estado=todos${f.ubic ? `&ubic=${f.ubic}` : ""}`} className="font-medium text-brand hover:underline">
                         {t.title}
                       </Link>
                     )}
@@ -247,7 +260,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
         </p>
         { }
         <a href={exportHref} className="btn" download>
-          <Download size={16} /> Exportar no realizados{f.qr || f.tablero || f.nivel ? " (filtrados)" : ""}
+          <Download size={16} /> Exportar no realizados{f.ubic || f.qr || f.tablero || f.nivel ? " (filtrados)" : ""}
         </a>
       </div>
 

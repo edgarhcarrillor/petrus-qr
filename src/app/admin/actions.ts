@@ -23,6 +23,12 @@ function clean(v: FormDataEntryValue | null, max: number) {
   return String(v ?? "").trim().slice(0, max);
 }
 
+/** Sitio o sector elegido (la base comprueba que sea de la cuenta y arma la etiqueta). */
+function areaField(formData: FormData) {
+  const v = clean(formData.get("area_id"), 36);
+  return /^[0-9a-f-]{36}$/i.test(v) ? v : null;
+}
+
 function parseBoardsField(v: FormDataEntryValue | null): unknown[] | null {
   if (typeof v !== "string" || !v) return null;
   try {
@@ -38,7 +44,7 @@ export async function createQr(formData: FormData) {
   if (!account.editable || account.is_superadmin) redirect("/admin");
   const title = clean(formData.get("title"), 120);
   const description = clean(formData.get("description"), 1000) || null;
-  const clientLabel = clean(formData.get("client_label"), 80) || null;
+  const areaId = areaField(formData);
   if (!title) throw new Error("El nombre es obligatorio");
   const rawId = clean(formData.get("id"), 36);
   const id = /^[0-9a-f-]{36}$/i.test(rawId) ? rawId : crypto.randomUUID();
@@ -47,7 +53,7 @@ export async function createQr(formData: FormData) {
   for (let i = 0; i < 5; i++) {
     const { data, error } = await supabase
       .from("qr_codes")
-      .insert({ id, owner_id: user.id, slug: newSlug(), title, description, client_label: clientLabel })
+      .insert({ id, owner_id: user.id, slug: newSlug(), title, description, area_id: areaId })
       .select("id")
       .single();
     // Mismo formulario enviado dos veces: el QR ya existe, se va a él.
@@ -81,7 +87,7 @@ export async function updateQrMeta(qrId: string, formData: FormData): Promise<Ac
     .update({
       title,
       description: clean(formData.get("description"), 1000) || null,
-      client_label: clean(formData.get("client_label"), 80) || null,
+      area_id: areaField(formData),
       show_logo: formData.get("show_logo") === "on",
       search_enabled: formData.get("search_enabled") === "on",
       feedback_enabled: formData.get("feedback_enabled") === "on",
@@ -89,6 +95,8 @@ export async function updateQrMeta(qrId: string, formData: FormData): Promise<Ac
     .eq("id", qrId);
   if (error) return { ok: false, error: friendlyDbError(error) };
   revalidatePath(`/admin/qr/${qrId}`);
+  revalidatePath("/admin");
+  revalidatePath("/admin/estructura");
   return { ok: true };
 }
 

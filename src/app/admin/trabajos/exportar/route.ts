@@ -3,6 +3,7 @@ import { qrBaseUrl } from "@/lib/constants";
 import { elapsedHours, HOURS_MODE_LABEL, JOB_LEVEL_LABEL, JOB_STATUS_LABEL, NOT_DONE_STATUSES, type WorkOrder } from "@/lib/jobs";
 import { createClient } from "@/lib/supabase/server";
 import { jobFilters } from "../filters";
+import { areaScope, loadStructure, NO_MATCH, qrIdsInScope } from "@/lib/structure";
 
 const fmt = new Intl.DateTimeFormat("es-CL", { dateStyle: "short", timeStyle: "short", timeZone: "America/Santiago" });
 
@@ -23,6 +24,9 @@ export async function GET(request: Request) {
   const f = jobFilters(new URL(request.url).searchParams);
   let query = supabase.from("work_orders").select("*").in("status", NOT_DONE_STATUSES).order("qr_title").order("board_serial");
   if (f.qr) query = query.eq("qr_id", f.qr);
+  const scope = f.ubic ? areaScope(await loadStructure(supabase), f.ubic) : null;
+  const scopeQrs = await qrIdsInScope(supabase, scope?.areaIds);
+  if (scopeQrs) query = query.in("qr_id", scopeQrs.length ? scopeQrs : NO_MATCH);
   if (f.tablero) query = query.eq("board_id", f.tablero);
   if (f.nivel) query = query.eq("level", f.nivel);
   const { data } = await query.limit(5000);
@@ -37,7 +41,7 @@ export async function GET(request: Request) {
     "Serial tablero",
     "Tipo de tablero (QR)",
     "Ubicación",
-    "Cliente / instalación",
+    "Operación › sitio › sector",
     "Nivel",
     "Estado",
     "Creado",

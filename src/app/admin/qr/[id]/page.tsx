@@ -14,6 +14,7 @@ import { fechaCorta } from "@/lib/billing";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { VersionList } from "./version-list";
 import { boardsUnlimited } from "@/lib/boards";
+import { loadStructure } from "@/lib/structure";
 
 export const metadata = { title: "QR" };
 
@@ -36,7 +37,7 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
   const { supabase, user, account } = await requireAccount();
 
   const since = daysAgoIso(30);
-  const [qrRes, versionsRes, totalRes, monthRes, logo, transferRes, boardsRes, reportsRes, jobsRes] = await Promise.all([
+  const [qrRes, versionsRes, totalRes, monthRes, logo, transferRes, boardsRes, reportsRes, jobsRes, structure] = await Promise.all([
     supabase.from("qr_codes").select("*").eq("id", id).maybeSingle(),
     supabase.from("qr_versions").select("*").eq("qr_id", id).order("created_at", { ascending: false }),
     supabase.from("qr_scans").select("id", { count: "exact", head: true }).eq("qr_id", id),
@@ -48,6 +49,7 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
     account.feat_jobs
       ? supabase.from("work_orders").select("id", { count: "exact", head: true }).eq("qr_id", id).eq("status", "pendiente")
       : Promise.resolve({ count: null }),
+    loadStructure(supabase),
   ]);
   // Transferencia pendiente: nombre y código de la cuenta destino (la eligió el dueño).
   let pendingTransfer = null;
@@ -101,7 +103,8 @@ async function QrDetail({ params }: { params: Promise<{ id: string }> }) {
             <h2 className="border-b border-line p-5 font-semibold">Historial</h2>
             <VersionList qrId={qr.id} currentId={qr.current_version_id} versions={versions} />
           </div>
-          <Settings qrId={qr.id} title={qr.title} description={qr.description} clientLabel={qr.client_label}
+          <Settings qrId={qr.id} title={qr.title} description={qr.description} areaId={qr.area_id}
+            structure={structure}
             showLogo={qr.show_logo}
             hasLogo={!!logo}
             featLogo={account.feat_logo}

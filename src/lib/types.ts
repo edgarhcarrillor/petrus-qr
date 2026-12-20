@@ -6,7 +6,9 @@ export type QrCode = {
   title: string;
   description: string | null;
   /** Cliente / instalación (para integradoras que administran planos de varios clientes). */
+  /** «Operación › Sitio › Sector» (la mantiene la base a partir de area_id). */
   client_label: string | null;
+  area_id: string | null;
   is_active: boolean;
   show_logo: boolean;
   /** Buscador de marquillas encendido en este QR (si el paquete lo incluye). */

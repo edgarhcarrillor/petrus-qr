@@ -6,10 +6,12 @@ import { SubmitButton } from "@/components/submit-button";
 import { createQr } from "../actions";
 import { boardsUnlimited } from "@/lib/boards";
 import { BoardsFileField } from "./boards-file-field";
+import { PlaceSelect } from "@/components/place-select";
+import { loadStructure, placeOptions } from "@/lib/structure";
 
 export const metadata = { title: "Nuevo QR" };
 
-export default function NuevoQr() {
+export default function NuevoQr(props: PageProps<"/admin/nuevo">) {
   return (
     <div className="mx-auto max-w-xl">
       <Link href="/admin" className="text-sm text-muted hover:underline">
@@ -17,13 +19,14 @@ export default function NuevoQr() {
       </Link>
       <h1 className="mb-6 mt-2 text-2xl font-semibold">Nuevo QR</h1>
       <Suspense fallback={<p className="text-muted">Cargando…</p>}>
-        <NewQrForm />
+        <NewQrForm searchParams={props.searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function NewQrForm() {
+async function NewQrForm({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
   const { supabase, account } = await requireAccount();
   if (account.is_superadmin) {
     return (
@@ -32,12 +35,13 @@ async function NewQrForm() {
       </div>
     );
   }
-  const [{ count }, labels] = await Promise.all([
+  const [{ count }, structure] = await Promise.all([
     supabase.from("qr_codes").select("id", { count: "exact", head: true }),
-    supabase.from("qr_codes").select("client_label").not("client_label", "is", null),
+    loadStructure(supabase),
   ]);
   const used = count ?? 0;
-  const clients = [...new Set((labels.data ?? []).map((r) => r.client_label as string))].sort();
+  const hasPlaces = structure.some((o) => o.sites.length);
+  const preset = typeof sp.area === "string" && placeOptions(structure).some((g) => g.places.some((x) => x.id === sp.area)) ? sp.area : null;
 
   if (!account.editable) {
     return (
@@ -67,18 +71,18 @@ async function NewQrForm() {
         <input type="hidden" name="id" value={crypto.randomUUID()} />
         <label className="field">
           <span>Nombre</span>
-          <input name="title" required maxLength={120} placeholder="Gabinete comunicaciones — Piso 3" />
+          <input name="title" required maxLength={120} placeholder="Tablero de comunicaciones" />
         </label>
         <label className="field">
-          <span>
-            Cliente / instalación <span className="font-normal text-muted">(opcional)</span>
+          <span>Ubicación (operación › sitio › sector)</span>
+          <PlaceSelect structure={structure} value={preset} />
+          <span className="text-xs font-normal text-muted">
+            {hasPlaces ? "¿Falta un sitio o sector? " : "Aún no tienes estructura. "}
+            <Link href="/admin/estructura" className="text-brand underline">
+              {hasPlaces ? "Agrégalo en Estructura" : "Crea tus operaciones, minas y plantas"}
+            </Link>
+            .
           </span>
-          <input name="client_label" maxLength={80} placeholder="Ej: Minera Norte — Planta 2" list="client-labels" />
-          <datalist id="client-labels">
-            {clients.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
         </label>
         <label className="field">
           <span>
